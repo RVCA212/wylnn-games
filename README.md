@@ -6,6 +6,7 @@ version. There is no shared workspace.
 | Folder | Game |
 | --- | --- |
 | `alpenglow` | Snowboarding down ten runs in the Alps, in 3D (three.js) |
+| `crab-park` | Freestyle skiing with a simulated body, in 3D (three.js). GPL-3.0-or-later, after a game by Max Lindberg |
 | `crosswords` | Daily crosswords with a Word of the Day |
 | `dawnhold` | A real-time strategy game (Skia) |
 | `driftwood-dunes` | Eighteen holes of golf by the sea, in 3D (three.js) |
