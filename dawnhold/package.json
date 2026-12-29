@@ -1,0 +1,24 @@
+{
+  "name": "dawnhold",
+  "version": "1.2.0",
+  "private": true,
+  "description": "Wylnn game: a real-time strategy game drawn with Skia. Gather, build, grow through four eras and take the rival hold.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wylnn dev",
+    "build": "wylnn build",
+    "publish": "wylnn publish",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@shopify/react-native-skia": "2.14.0",
+    "@types/react": "~19.3.0",
+    "@wylnn/cli": "^0.2.0",
+    "@wylnn/sdk": "^0.2.0",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "typescript": "~6.0.3",
+    "vitest": "^3.0.0"
+  }
+}

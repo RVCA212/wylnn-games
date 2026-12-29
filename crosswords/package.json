@@ -1,0 +1,21 @@
+{
+  "name": "crosswords",
+  "private": true,
+  "type": "module",
+  "description": "Crosswords, a game for Wylnn.",
+  "scripts": {
+    "dev": "wylnn dev",
+    "build": "wylnn build",
+    "publish": "wylnn publish",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test crossword.test.mjs"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "@wylnn/cli": "^0.1.0",
+    "@wylnn/sdk": "^0.1.0",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "typescript": "~6.0.3"
+  }
+}

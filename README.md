@@ -1,0 +1,21 @@
+# wylnn-games
+
+Games for [Wylnn](https://wylnn.com). Each folder is an independent project, with its own dependencies, tests and
+version. There is no shared workspace.
+
+| Folder | Game |
+| --- | --- |
+| `alpenglow` | Snowboarding down five runs in the Alps, in 3D (three.js) |
+| `crosswords` | Daily crosswords with a Word of the Day |
+| `dawnhold` | A real-time strategy game (Skia) |
+| `driftwood-dunes` | Eighteen holes of golf by the sea, in 3D (three.js) |
+
+```sh
+cd alpenglow
+npm install
+npm run dev        # play it on a phone
+npm test
+npm run typecheck
+npm run build      # the pack, in .wylnn/
+npm run publish    # submit it for review
+```

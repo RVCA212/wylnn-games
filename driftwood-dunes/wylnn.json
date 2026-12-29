@@ -1,0 +1,15 @@
+{
+  "id": "driftwood-dunes",
+  "name": "Driftwood Dunes",
+  "version": "1.0.0",
+  "runtime": 1,
+  "entry": "./src/index.tsx",
+  "orientation": "portrait",
+  "icon": "./assets/icon.png",
+  "cover": "./assets/cover.jpg",
+  "tagline": "Eighteen holes by the sea. Find your tempo.",
+  "description": "Play a full round of golf on a links course by the sea. Pick a club, read the wind and the slope, and swing with three taps: one to start, one for power, one at the ball. A swing in good tempo flies straight. An early one hooks, a late one slices. The ball flies, bounces, checks and rolls like a real one, on fairways, in rough and sand, and on greens you have to read.",
+  "category": "sports",
+  "ageRating": "4+",
+  "backgroundColor": "#0E2A22"
+}

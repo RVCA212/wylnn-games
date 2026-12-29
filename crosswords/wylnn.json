@@ -1,0 +1,13 @@
+{
+  "id": "crosswords",
+  "name": "Crosswords",
+  "version": "1.0.0",
+  "runtime": 1,
+  "entry": "./src/index.tsx",
+  "orientation": "portrait",
+  "icon": "./assets/icon.png",
+  "tagline": "Daily expert crosswords with a Word of the Day.",
+  "category": "puzzle",
+  "ageRating": "4+",
+  "backgroundColor": "#F8F6EE"
+}

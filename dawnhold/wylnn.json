@@ -1,0 +1,27 @@
+{
+  "id": "dawnhold",
+  "name": "Dawnhold",
+  "version": "1.2.0",
+  "runtime": 1,
+  "entry": "./src/index.tsx",
+  "orientation": "landscape",
+  "icon": "./assets/icon.png",
+  "cover": "./assets/cover.png",
+  "tagline": "Gather, build and take the rival hold.",
+  "description": "Lead a small clan in a wild valley. Send settlers for food, wood and ore, raise a village around your hold, and grow through four eras, from Ember to Beacon. One, two or three rival clans do the same: you choose how many, and the map grows with them. Train spearmen, archers and riders, defend your people, and bring down every rival hold before yours falls. A match against one rival takes about fifteen minutes.",
+  "category": "strategy",
+  "ageRating": "9+",
+  "backgroundColor": "#10160F",
+  "online": ["leaderboards"],
+  "leaderboards": {
+    "result": {
+      "day": { "type": "date", "from": "2026-12-28" },
+      "seconds": { "type": "integer", "min": 120, "max": 14400, "maxPerSecond": 1.05 },
+      "lost": { "type": "integer", "min": 0, "max": 5000 }
+    },
+    "boards": {
+      "daily": { "groupBy": ["day"], "rank": [{ "seconds": "lowest" }, { "lost": "lowest" }] },
+      "wins": { "keep": "count", "oncePer": ["day"], "period": "month" }
+    }
+  }
+}
