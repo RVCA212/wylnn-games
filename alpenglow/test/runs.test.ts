@@ -6,7 +6,7 @@ import { MOODS } from '../src/world/light';
 import { createGround, groundAt, heightAt, kickerAt, lineAt, type Spot } from '../src/world/ground';
 import { unpackNumbers } from '../src/world/pack';
 import { ROCK, TREE, packPlace, printOf, unpackPlace, type Notes } from '../src/world/place';
-import { AFTER, BEFORE, GATE_HALF, GRID, HALF, RUNS, RUN_OUT, courseOf, descentOf } from '../src/world/runs';
+import { AFTER, BEFORE, GRID, HALF, RUNS, RUN_OUT, courseOf, descentOf, gateHalfOf } from '../src/world/runs';
 import { placeOf } from './support/ride';
 
 const each = RUNS.map((plan) => [plan.name, plan] as const);
@@ -47,14 +47,14 @@ describe('the plans of the runs', () => {
     for (const [at, side] of plan.gates) {
       expect(at).toBeGreaterThan(before + 20);
       expect(at).toBeLessThan(plan.long - 20);
-      expect(Math.abs(side) + GATE_HALF).toBeLessThan(course.wide(at));
+      expect(Math.abs(side) + gateHalfOf(plan)).toBeLessThan(course.wide(at));
       before = at;
     }
     for (const { x, y, long, half } of createGround(plan, 2, 2, new Float32Array(4)).kickers) {
       expect(Math.abs(x - course.way(y)) + half).toBeLessThan(course.wide(y));
       for (const [at, side] of plan.gates) {
         // A flag never stands on a jump, nor where one lands just behind it.
-        const beside = Math.abs(course.way(at) + side - x) > half + GATE_HALF;
+        const beside = Math.abs(course.way(at) + side - x) > half + gateHalfOf(plan);
         expect(at < y - long - 1 || at > y + 26 || beside).toBe(true);
       }
     }

@@ -8,7 +8,7 @@ import { attribute, cameraPosition, clamp, dot, float, fract, fwidth, max, min, 
 import { add, addScaled, normalize as unit, scale, vec, type Vec3 } from '../math/vec';
 import { mix as blend } from '../math/numbers';
 import { groundAt, heightAt, type Ground, type Spot } from '../world/ground';
-import { BEFORE, GATE_HALF, RUN_OUT, type Grade } from '../world/runs';
+import { BEFORE, RUN_OUT, gateHalfOf, type Grade } from '../world/runs';
 import { SNOW, bounce, clock, develop, inAir, lightAt, lightMap, lightUv, lit, openSky, ownShadow, paint, skylight, sunWay, sunlight, type Formula } from './look';
 import { Shapes, type Patch } from './shapes';
 import type { Rest } from './rest';
@@ -372,7 +372,7 @@ export async function createFurniture(ground: Ground, look: FurnitureLook, sun: 
   const { long } = plan;
   startGate(work);
   for (const [i, [at, side]] of plan.gates.entries()) {
-    for (const hand of [-1, 1]) flag(work, at, side + hand * (GATE_HALF + 0.12), hand, BLUE_FLAG, { gate: i + 1 });
+    for (const hand of [-1, 1]) flag(work, at, side + hand * (gateHalfOf(plan) + 0.12), hand, BLUE_FLAG, { gate: i + 1 });
     await rest();
   }
   // Flags of all colors at the start, and beside the jumps that count.

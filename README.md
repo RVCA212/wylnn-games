@@ -5,7 +5,7 @@ version. There is no shared workspace.
 
 | Folder | Game |
 | --- | --- |
-| `alpenglow` | Snowboarding down five runs in the Alps, in 3D (three.js) |
+| `alpenglow` | Snowboarding down ten runs in the Alps, in 3D (three.js) |
 | `crosswords` | Daily crosswords with a Word of the Day |
 | `dawnhold` | A real-time strategy game (Skia) |
 | `driftwood-dunes` | Eighteen holes of golf by the sea, in 3D (three.js) |

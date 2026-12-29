@@ -2,7 +2,7 @@
 import { clamp, step } from '../math/numbers';
 import { groundAt, type Spot } from '../world/ground';
 import type { Place } from '../world/place';
-import { GATE_HALF } from '../world/runs';
+import { gateHalfOf } from '../world/runs';
 import { createBody, moveBody, strayOf, type Body } from './body';
 import { createCamera, moveCamera, shakeCamera, type Camera } from './camera';
 import { calmDown, createPose, poseOf, type Leaving, type Pose } from './pose';
@@ -197,7 +197,7 @@ function meetGates(session: Session, before: number): void {
     const [at, side] = plan.gates[session.gate]!;
     const share = rider.y > before ? clamp((at - before) / (rider.y - before), 0, 1) : 1;
     const x = rider.x - rider.vx * STEP * (1 - share);
-    const hit = Math.abs(x - way(at) - side) < GATE_HALF + 0.35 && rider.mode !== 'fall';
+    const hit = Math.abs(x - way(at) - side) < gateHalfOf(plan) + 0.35 && rider.mode !== 'fall';
     gates[session.gate] = hit ? 1 : -1;
     session.gate += 1;
     if (hit) {

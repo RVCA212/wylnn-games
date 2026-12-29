@@ -24,6 +24,11 @@ const GOALS: Record<string, readonly [Goal, Goal, Goal]> = {
   'glacier-mile': [grabs(3), flips(2, 'Land a double flip'), score(13000)],
   'ridge-line': [cork, upright(9000), score(16000)],
   'last-light': [clean(4), flips(3, 'Land a triple flip'), score(18000)],
+  'new-snow': [turns(3), gates, score(12000)],
+  'wolf-gully': [grabs(4), gates, score(15000)],
+  hairpins: [gates, upright(16000), score(22000)],
+  airline: [turns(6), clean(7), score(30000)],
+  'home-run': [grabs(5), upright(20000), score(24000)],
 };
 
 export const goalsOf = (plan: Pick<RunPlan, 'id'>): readonly [Goal, Goal, Goal] => GOALS[plan.id]!;

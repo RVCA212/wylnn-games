@@ -33,9 +33,9 @@ export interface Notes {
 const COLS = (2 * HALF) / GRID + 1;
 
 /** All that the file of a run is made from, as one number. When it is no longer the one in the file, the run has to be baked again. */
-export function printOf({ name, about, opens, grade, ...plan }: RunPlan): number {
+export function printOf({ name, about, opens, grade, hard, ...plan }: RunPlan): number {
   const mood = MOODS.find(({ id }) => id === plan.mood)!;
-  const text = JSON.stringify([plan, KICKERS, sunSideOf({ name, about, opens, grade, ...plan }, mood), mood.sunHigh]);
+  const text = JSON.stringify([plan, KICKERS, sunSideOf({ name, about, opens, grade, hard, ...plan }, mood), mood.sunHigh]);
   let print = 0x811c9dc5;
   for (let i = 0; i < text.length; i += 1) print = Math.imul(print ^ text.charCodeAt(i), 0x01000193) >>> 0;
   return print;

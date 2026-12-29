@@ -1,6 +1,6 @@
 # Alpenglow
 
-Snowboarding down five runs in the high Alps, from the first chair in the morning to the last light on the summits. In 3D, played
+Snowboarding down ten runs in the high Alps, from the first chair in the morning to the last light on the summits. In 3D, played
 in portrait with two thumbs. Built with three.js on WebGPU.
 
 - `src/world`: the runs. `runs.ts` has a plan for each one: its bends, slopes, jumps and gates. `ground.ts` is the snow as the rules
@@ -40,6 +40,8 @@ in portrait with two thumbs. Built with three.js on WebGPU.
   as well, those open runs, jackets and boards.
 - **Mistakes are short.** Trees, rocks and a bad landing are a fall, and two seconds later the rider is on the way again. Beside the piste
   the bank leads back to it.
+- **The last three runs have harder rules** (`hard` in `runs.ts`), a step more on each: tighter gates, and a landing that is off is sooner a fall
+  (`RULES` in `rider.ts`). There is less of the quiet help, too.
 - **Quiet help**: the ride straightens on a jump, a flight that would end beside the piste is carried back over it, and nobody flies
   farther than the landing is long.
 - **Slow motion** comes with big tricks and can be turned off in the settings.

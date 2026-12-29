@@ -91,7 +91,7 @@ describe('the one who films', () => {
     expect(high).toBeLessThan(0.7);
   });
 
-  it.each([['first-chair', 1], ['spruce-alley', 2], ['ridge-line', 3], ['last-light', 4]] as const)('stays calm when the thumbs do anything at all: %s', (id, seed) => {
+  it.each([['first-chair', 1], ['spruce-alley', 2], ['ridge-line', 3], ['last-light', 4], ['hairpins', 5], ['home-run', 6]] as const)('stays calm when the thumbs do anything at all: %s', (id, seed) => {
     const random = dice(seed);
     const show = createShow(placeOf(id), newProfile());
     enter(show, 'drop');
@@ -131,5 +131,5 @@ describe('the one who films', () => {
 });
 
 it('has a plan for every run that is played here', () => {
-  expect(RUNS.map(({ id }) => id)).toEqual(['first-chair', 'spruce-alley', 'glacier-mile', 'ridge-line', 'last-light']);
+  expect(RUNS.map(({ id }) => id)).toEqual(['first-chair', 'spruce-alley', 'glacier-mile', 'ridge-line', 'last-light', 'new-snow', 'wolf-gully', 'hairpins', 'airline', 'home-run']);
 });

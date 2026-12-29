@@ -1,14 +1,14 @@
 {
   "id": "alpenglow",
   "name": "Alpenglow",
-  "version": "1.4.0",
+  "version": "1.6.0",
   "runtime": 1,
   "entry": "./src/index.tsx",
   "orientation": "portrait",
   "icon": "./assets/icon.png",
   "cover": "./assets/cover.jpg",
   "tagline": "Carve, fly, flip. One day in the Alps.",
-  "description": "Snowboard down five runs in the high Alps, from the first chair in the morning to the last light on the summits. Slide the dial to carve, hold the button on a jump to grab the board, slide down to go head over heels, and let go in time to land. Spin, flip, chain your tricks and ride every gate for more points. Reach the goals of each run to open steeper ones, new jackets and new boards.",
+  "description": "Snowboard down ten runs in the high Alps, from the first chair in the morning to the last light on the summits. Slide the dial to carve, hold the button on a jump to grab the board, slide down to go head over heels, and let go in time to land. Spin, flip, chain your tricks and ride every gate for more points. Reach the goals of each run to open steeper ones, new jackets and new boards.",
   "category": "sports",
   "ageRating": "9+",
   "backgroundColor": "#D893AD",
@@ -16,7 +16,7 @@
   "leaderboards": {
     "result": {
       "score": { "type": "integer", "min": 0, "max": 200000, "maxPerSecond": 1500 },
-      "run": { "type": "choice", "values": ["first-chair", "spruce-alley", "glacier-mile", "ridge-line", "last-light"] }
+      "run": { "type": "choice", "values": ["first-chair", "spruce-alley", "glacier-mile", "ridge-line", "last-light", "new-snow", "wolf-gully", "hairpins", "airline", "home-run"] }
     },
     "boards": { "best": { "groupBy": ["run"], "rank": [{ "score": "highest" }] } }
   }

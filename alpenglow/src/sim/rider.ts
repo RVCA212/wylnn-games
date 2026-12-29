@@ -134,6 +134,14 @@ const CORK: readonly [number, number] = [0.84, 1.26];
 const FULL = Math.PI * 2;
 /** How much the rider helps themself to land, by how hard the run is. */
 const HELP: Record<Grade, number> = { blue: 0.4, red: 0.2, black: 0 };
+/** By how hard the rules of the run are: how far a landing may be off before it is a fall, over and aside in radians, and how much of the quiet help is left. */
+const RULES = [
+  { over: 1.02, aside: 1.15, quiet: 1 },
+  { over: 0.86, aside: 0.97, quiet: 0.75 },
+  { over: 0.74, aside: 0.82, quiet: 0.5 },
+  { over: 0.62, aside: 0.68, quiet: 0.5 },
+] as const;
+const rulesOf = ({ course }: Ground): (typeof RULES)[number] => RULES[course.plan.hard ?? 0];
 
 export function createRider(ground: Ground, stance: 1 | -1): Rider {
   const spot: Spot = { z: 0, gx: 0, gy: 0 };
@@ -250,7 +258,7 @@ function ride(rider: Rider, { ground }: Place, input: Input, dt: number, events:
   // ---- Where to go.
   const steer = Math.sign(input.steer) * Math.abs(input.steer) ** 1.25;
   const way = Math.atan(course.lean(rider.y + 5 + rider.speed * 0.35));
-  let goal = way + steer * STEER + towardsJump(rider, ground.kickers, steer);
+  let goal = way + steer * STEER + towardsJump(rider, ground.kickers, steer) * rulesOf(ground).quiet;
   if (out > 0) {
     // The bank carries the ride back to the piste, the farther out the more.
     const back = clamp01(out / 13);
@@ -449,7 +457,8 @@ function fly(rider: Rider, place: Place, input: Input, dt: number, events: Event
     const end = rider.y + rider.vy * left;
     const side = rider.x + rider.vx * left - course.way(end);
     const room = course.wide(end) - 2.5;
-    rider.vx -= clamp(((side - clamp(side, -room, room)) * 2) / (left * left), -CARRY, CARRY) * dt;
+    const carry = CARRY * rulesOf(ground).quiet;
+    rider.vx -= clamp(((side - clamp(side, -room, room)) * 2) / (left * left), -carry, carry) * dt;
   }
   rider.vz -= LIFT * dt;
   rider.x += rider.vx * dt;
@@ -482,10 +491,10 @@ function fly(rider: Rider, place: Place, input: Input, dt: number, events: Event
   groundAt(ground, rider.x, rider.y, next);
   flight.top = Math.max(flight.top, rider.z - next.z);
   if (rider.z > next.z || (flight.time < 0.05 && rider.vz > 0)) return;
-  land(rider, flight, input, events);
+  land(rider, ground, flight, input, events);
 }
 
-function land(rider: Rider, flight: Flight, input: Input, events: Events): void {
+function land(rider: Rider, ground: Ground, flight: Flight, input: Input, events: Events): void {
   const { gx, gy, z } = next;
   const l = 1 / Math.hypot(gx, gy, 1);
   const into = (-rider.vx * gx - rider.vy * gy + rider.vz) * l;
@@ -509,7 +518,8 @@ function land(rider: Rider, flight: Flight, input: Input, events: Events): void 
   let landing: Landing = 'perfect';
   if (!flight.neat || over > 0.16 || askew > 0.2) landing = 'clean';
   if (over > 0.55 || askew > 0.62) landing = 'shaky';
-  if (over > 1.02 || askew > 1.15) landing = 'crash';
+  const rules = rulesOf(ground);
+  if (over > rules.over || askew > rules.aside) landing = 'crash';
   rider.landing = landing;
   rider.since = 0;
   rider.turn = 0;

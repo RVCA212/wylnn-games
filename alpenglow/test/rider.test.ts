@@ -3,7 +3,7 @@ import type { Input, Landing } from '../src/sim/rider';
 import { createSession, stepSession, type Session } from '../src/sim/session';
 import { heightAt } from '../src/world/ground';
 import { ROCK, TREE } from '../src/world/place';
-import { RUNS, RUN_OUT } from '../src/world/runs';
+import { RUNS, RUN_OUT, gateHalfOf } from '../src/world/runs';
 import { cross, dot, normalize, type Vec3 } from '../src/math/vec';
 import { FRAME, aim, both, corks, dropped, flips, flying, nobody, placeOf, play, put, spins, type Thumbs } from './support/ride';
 
@@ -317,6 +317,36 @@ describe('in the air', () => {
         expect(session.tally.air).toBeLessThan(most + 0.4);
       }
     }
+  });
+});
+
+describe('the harder rules of the last runs', () => {
+  /** Comes down from the first big jump leaning so far over, in radians. */
+  const leaning = (id: string, over: number): Landing => {
+    const session = dropped(id);
+    const { rider } = session;
+    const kicker = session.place.ground.kickers.find(({ big }) => big === 0)!;
+    put(session, kicker.y - kicker.long - 6, kicker.x - session.place.ground.course.way(kicker.y), 20);
+    play(session, nobody, () => rider.flight !== null, 1 / 120);
+    play(session, () => {
+      if (rider.flight) Object.assign(rider.flight, { over, axis: Math.PI / 2, way: 1, flat: false, rate: 0 });
+      return {};
+    }, () => rider.flight === null, 1 / 120);
+    return rider.landing;
+  };
+
+  it('make a fall of a landing that is shaky elsewhere, sooner on each run', () => {
+    const landings = (over: number): Landing[] => ['ridge-line', 'hairpins', 'airline', 'home-run'].map((id) => leaning(id, over));
+    expect(landings(0.4)).toEqual(['clean', 'clean', 'clean', 'clean']);
+    expect(landings(0.7)).toEqual(['shaky', 'shaky', 'shaky', 'crash']);
+    expect(landings(0.82)).toEqual(['shaky', 'shaky', 'crash', 'crash']);
+    expect(landings(0.95)).toEqual(['shaky', 'crash', 'crash', 'crash']);
+  });
+
+  it('make the gates tighter from run to run, and only there', () => {
+    const halves = RUNS.map(gateHalfOf);
+    expect(new Set(halves.slice(0, 7)).size).toBe(1);
+    halves.slice(7).forEach((half, i) => expect(half).toBeLessThan(halves[6 + i]!));
   });
 });
 

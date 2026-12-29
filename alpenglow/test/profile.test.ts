@@ -71,5 +71,8 @@ describe('the goals', () => {
     expect(met('ridge-line', { tricks: [trick({ halves: 1 })], falls: 1 }, 9500)).toEqual([true, false, false]);
     expect(met('ridge-line', {}, 9500)[1]).toBe(true);
     expect(met('last-light', { perfects: 4, tricks: [trick({ flips: 3 })] }, 18000)).toEqual([true, true, true]);
+    expect(met('new-snow', { tricks: [trick({ flips: 0, halves: 3 })], gates: 17 }, 12000)).toEqual([true, true, true]);
+    expect(met('airline', { tricks: [trick({ flips: 0, halves: 5 })], perfects: 6 }, 29999)).toEqual([false, false, false]);
+    expect(met('home-run', { tricks: [...grabs, trick({ grab: 'Mute' }), trick({ grab: 'Nose' })] }, 24000)).toEqual([true, true, true]);
   });
 });
