@@ -25,6 +25,7 @@ import {
 import type { Letters, ScheduledDay, Selection } from './crossword';
 import { dailyPuzzleSpecs } from './puzzles';
 import type { WordOfTheDay } from './puzzles';
+import { useSavedState } from './saved';
 import { themes, vibes } from './theme';
 import type { ThemeColors, ThemeMode } from './theme';
 
@@ -54,12 +55,12 @@ export function Game() {
   const paused = useGamePaused();
   const { height, width } = useWindowDimensions();
   const [todayKey, setTodayKey] = useState(() => formatLocalDateKey(new Date()));
-  const [save, setSave, loaded] = usePersistentState<Save>('crossword-daily-v1', { boards: {} });
+  const [save, setSave, loaded] = useSavedState<Save>('crossword-daily-v1', { boards: {} });
   const [settings, setSettings, settingsLoaded] = usePersistentState<Settings>('crossword-settings-v1', {
     theme: 'light',
     autoCheck: false,
   });
-  const [stats, setStats, statsLoaded] = usePersistentState<Stats>('crossword-stats-v1', { times: {}, revealed: {}, solvedOn: [] });
+  const [stats, setStats, statsLoaded] = useSavedState<Stats>('crossword-stats-v1', { times: {}, revealed: {}, solvedOn: [] });
   const [cursor, setCursor] = useState<{ dateKey: string; selection: Selection } | null>(null);
   const [marks, setMarks] = useState<number[]>([]);
   const [feedback, setFeedback] = useState<Message | null>(null);

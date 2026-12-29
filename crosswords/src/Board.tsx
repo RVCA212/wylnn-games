@@ -5,27 +5,49 @@ import type { ThemeColors } from './theme';
 
 const sans = Platform.select({ ios: 'System', android: 'sans-serif', default: 'sans-serif' });
 
-export function Board({ puzzle, selection, letters, marks, revealed, size, solved, colors, onPick }: {
+/** Memoized, so the timer does not draw it again. */
+export const Board = memo(function Board({ puzzle, selection, letters, marks, revealed, size, solved, colors, onPick }: {
   puzzle: Puzzle; selection: Selection; letters: Letters; marks: number[]; revealed: number[]; size: number; solved: boolean; colors: ThemeColors; onPick: (cell: number) => void;
 }) {
   const styles = useMemo(() => createStyles(colors), [colors]);
   return (
     <View testID="board" style={styles.frame}>
-      {puzzle.rows.map((_, row) => (
-        <View key={row} style={styles.row}>
-          {puzzle.tiles.slice(row * puzzle.width, (row + 1) * puzzle.width).map((tile, column) => {
-            const cell = row * puzzle.width + column;
-            return tile ? (
-              <Tile key={cell} cell={cell} row={row} column={column} number={tile.number} letter={letters[cell]} size={size}
-                current={!solved && cell === selection.cell} inEntry={!solved && selection.entry.cells.includes(cell)}
-                marked={marks.includes(cell)} hinted={revealed.includes(cell) && letters[cell] === tile.answer} solved={solved} styles={styles} onPick={onPick} />
-            ) : <View key={cell} style={{ width: size, height: size }} />;
-          })}
-        </View>
-      ))}
+      {puzzle.rows.map((_, row) => {
+        const start = row * puzzle.width;
+        const cells = Array.from({ length: puzzle.width }, (_, column) => start + column);
+        const flags = (test: (cell: number) => boolean) => cells.map((cell) => (test(cell) ? '1' : '0')).join('');
+        // One character per square: a string stays equal between key presses, so a row that did not change is not drawn again.
+        return (
+          <Row key={row} puzzle={puzzle} row={row} size={size} solved={solved} styles={styles} onPick={onPick}
+            letters={cells.map((cell) => letters[cell] ?? ' ').join('')}
+            current={solved ? -1 : cells.indexOf(selection.cell)}
+            inEntry={flags((cell) => !solved && selection.entry.cells.includes(cell))}
+            marked={flags((cell) => marks.includes(cell))}
+            hinted={flags((cell) => revealed.includes(cell) && letters[cell] === puzzle.tiles[cell]?.answer)} />
+        );
+      })}
     </View>
   );
-}
+});
+
+const Row = memo(function Row({ puzzle, row, letters, current, inEntry, marked, hinted, size, solved, styles, onPick }: {
+  puzzle: Puzzle; row: number; letters: string; current: number; inEntry: string; marked: string; hinted: string;
+  size: number; solved: boolean; styles: Styles; onPick: (cell: number) => void;
+}) {
+  return (
+    <View style={styles.row}>
+      {Array.from(letters, (letter, column) => {
+        const cell = row * puzzle.width + column;
+        const tile = puzzle.tiles[cell];
+        return tile ? (
+          <Tile key={cell} cell={cell} row={row} column={column} number={tile.number} letter={letter === ' ' ? undefined : letter} size={size}
+            current={column === current} inEntry={inEntry[column] === '1'}
+            marked={marked[column] === '1'} hinted={hinted[column] === '1'} solved={solved} styles={styles} onPick={onPick} />
+        ) : <View key={cell} style={{ width: size, height: size }} />;
+      })}
+    </View>
+  );
+});
 
 /** Memoized, so a key press only redraws the squares it changes. */
 const Tile = memo(function Tile({ cell, row, column, number, letter, size, current, inEntry, marked, hinted, solved, styles, onPick }: {
