@@ -1,9 +1,10 @@
 /**
- * The pictures of the game. Most of them are not colour pictures: see `tools/bake.ts` and `tools/light.ts`
- * for what their red, green and blue mean.
+ * The pictures of the game. Most of them are not colour pictures: see `tools/bake.ts`, `tools/light.ts` and
+ * `tools/boughs.ts` for what their red, green and blue mean.
  */
 import { readAsset } from '@wylnn/sdk';
 import * as THREE from 'three/webgpu';
+import boughs from '../../assets/course/boughs.jpg';
 import detail from '../../assets/course/detail.jpg';
 import noise from '../../assets/course/noise.jpg';
 import relief from '../../assets/course/relief.jpg';
@@ -14,7 +15,7 @@ import person from '../../assets/person/person.jpg';
 /** The phone's own version takes the bytes of a file, where a browser wants a Blob. */
 declare function createImageBitmap(bytes: ArrayBuffer): Promise<unknown>;
 
-const FILES = { turf, relief, shade, detail, noise, person };
+const FILES = { turf, relief, shade, detail, noise, boughs, person };
 /** These repeat over the ground. The others are maps of the course, or belong to one model. */
 const REPEATS: ReadonlyArray<keyof typeof FILES> = ['detail', 'noise'];
 

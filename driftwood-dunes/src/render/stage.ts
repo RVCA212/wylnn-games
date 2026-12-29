@@ -1,11 +1,13 @@
 /** The course on the screen: the ground, the sky, the water, and everything that stands or moves on it. */
 import * as THREE from 'three/webgpu';
 import type { Land } from '../course/land';
+import { newManner } from '../golfer/rig';
 import type { View } from '../sim/camera';
 import type { Weather } from '../sim/weather';
 import { createGolfer, type GolferLook } from './golfer';
+import { createGrass } from './grass';
 import { createGround, type Ground } from './ground';
-import { air, clock, setWeather } from './look';
+import { aimSun, air, clock, setWeather, sun } from './look';
 import { createOverlay, type Overlay } from './overlay';
 import { createBall, createBeacon, createFlag, createTeeMarkers, type BallLook, type BeaconLook, type FlagLook } from './props';
 import { createRain } from './rain';
@@ -52,6 +54,8 @@ export async function createStage(context: Screen, land: Land, progress: (done: 
   // The materials make the final colours themselves, see `look.ts`.
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   await renderer.init();
   await done(0.08);
 
@@ -70,10 +74,12 @@ export async function createStage(context: Screen, land: Land, progress: (done: 
   const beacon = createBeacon();
   const overlay = createOverlay();
   const rain = createRain();
+  const trees = createTrees(land, tex);
+  const grass = createGrass(land, tex, ground.heights);
   const golfer = await createGolfer(tex.person);
-  golfer.pose(first.x, first.z, 0, 'iron', { part: 'back', at: 0 }, 0, land.heightAt);
-  scene.add(...golfer.objects);
-  scene.add(sky, ground.mesh, ...createTrees(land, tex), createTeeMarkers(land), flag.mesh, ball.mesh, createSea(ground.heights, tex), createLake(ground.heights, tex), path.mesh, trail.mesh, beacon.mesh, rain.mesh, overlay.mesh);
+  golfer.pose(first.x, first.z, 0, 'iron', { part: 'back', at: 0 }, newManner(), land.heightAt);
+  scene.add(sun, sun.target, ...golfer.objects);
+  scene.add(sky, ground.mesh, ...grass.meshes, ...trees.meshes, createTeeMarkers(land), flag.mesh, ball.mesh, createSea(ground.heights, tex), createLake(ground.heights, tex), path.mesh, trail.mesh, beacon.mesh, rain.mesh, overlay.mesh);
   await done(0.4);
 
   const size = { width: 1, height: 1 };
@@ -86,6 +92,8 @@ export async function createStage(context: Screen, land: Land, progress: (done: 
     eye.updateMatrixWorld();
     sky.position.copy(eye.position);
     ground.look(eye, detail);
+    trees.look(eye, detail);
+    grass.look(eye, ball.at, detail);
   };
 
   // The first pictures take long: the graphics chip gets its programs for them now, one by one.
@@ -125,6 +133,7 @@ export async function createStage(context: Screen, land: Land, progress: (done: 
       // A camera high over the course looks down through little haze.
       air.thin.value = 1 / (1 + Math.max(0, view.y - land.heightAt(view.x, view.z) - 30) / 90);
       look(view, detail);
+      aimSun(golfer.feet.x, golfer.feet.y + 1, golfer.feet.z);
       renderer.render(scene, eye);
       context.present();
     },

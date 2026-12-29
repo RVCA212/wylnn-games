@@ -340,6 +340,56 @@ export function circleView(land: Land, x: number, z: number, radius: number, hei
   return out;
 }
 
+/** The part of an outfit that the player looks at. */
+export type Fitting = 'hat' | 'top' | 'legs' | 'shoes';
+
+/** How high the middle of the picture is for each, and how much of the golfer is in it from top to bottom, in metres. */
+const FITTINGS: Record<Fitting, { high: number; span: number }> = {
+  hat: { high: 1.43, span: 0.86 },
+  top: { high: 1.24, span: 1.2 },
+  legs: { high: 0.9, span: 2.05 },
+  shoes: { high: 0.3, span: 0.95 },
+};
+const FITTING_FOV = 0.5;
+
+/** The camera in front of the golfer while the player picks clothes. */
+export interface Mirror {
+  part: Fitting;
+  /** How far the player has turned the golfer round, in radians. */
+  turn: number;
+  high: number;
+  span: number;
+}
+
+export const newMirror = (): Mirror => ({ part: 'hat', turn: 0.6, ...FITTINGS.hat });
+
+/**
+ * Looks at a golfer that stands at a place with its front to `front`, a heading. The golfer is in the middle of
+ * what the panels leave free.
+ */
+export function mirrorView(mirror: Mirror, land: Land, at: Spot, front: number, band: Band, dt: number, out: View): View {
+  const goal = FITTINGS[mirror.part];
+  const step = 1 - Math.exp(-dt * 6);
+  mirror.high += (goal.high - mirror.high) * step;
+  mirror.span += (goal.span - mirror.span) * step;
+  const free = Math.max(0.2, 1 - band.top - band.bottom);
+  const half = Math.tan(FITTING_FOV / 2);
+  const far = mirror.span / (free * 2 * half);
+  const ground = land.heightAt(at.x, at.z);
+  const way = front + mirror.turn;
+  out.x = at.x + Math.sin(way) * far;
+  out.z = at.z - Math.cos(way) * far;
+  out.y = Math.max(ground + mirror.high + 0.04 * far, floorOf(land, out.x, out.z) + 0.3);
+  // The middle of the free part is above the middle of the picture: so the camera looks lower than the golfer.
+  const above = Math.atan((1 - band.top * 2 - free) * half);
+  const down = Math.atan((ground + mirror.high - out.y) / far) - above;
+  out.toX = at.x;
+  out.toZ = at.z;
+  out.toY = out.y + Math.tan(down) * far;
+  out.fov = FITTING_FOV;
+  return out;
+}
+
 const SOFT: ReadonlySet<string> = new Set(['behind>above', 'above>behind', 'behind>follow', 'follow>behind', 'above>follow']);
 const BLEND_TIME = 0.55;
 /** How quickly the camera goes where it is wanted, for each kind of shot: the higher, the more at once. */

@@ -1,11 +1,11 @@
-/** The end of a run: the points, what was reached, and what comes next. The best jump goes on behind it. */
+/** The end of a run: the points, what was reached, and what comes next. The rider at the finish is behind it. */
 import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import type { Insets } from '@wylnn/sdk';
 import type { Result as Outcome } from '../sim/profile';
 import type { Tally } from '../sim/session';
 import type { RunPlan } from '../world/runs';
-import { BigButton, Diamond, Icon, RoundButton, Slant, type IconName } from './parts';
+import { BigButton, Diamond, Fact, Icon, RoundButton, Slant, type IconName } from './parts';
 import { RunSign } from './Title';
 import { COLORS, EVEN, LOUD, points } from './theme';
 
@@ -19,8 +19,6 @@ export interface ResultProps {
   place: number | null;
   /** The next run is open. */
   hasNext: boolean;
-  /** The name of the jump that goes on behind the panel. */
-  jump: string;
   onAgain: () => void;
   onNext: () => void;
   onRuns: () => void;
@@ -82,18 +80,7 @@ function Goal({ goal, wait, onStar }: { goal: Outcome['goals'][number]; wait: nu
   );
 }
 
-function Fact({ name, value }: { name: string; value: string }) {
-  return (
-    <View style={styles.fact} accessible accessibilityLabel={`${name}: ${value}`}>
-      <Text style={[LOUD, EVEN, styles.factValue]} numberOfLines={1}>
-        {value}
-      </Text>
-      <Text style={styles.factName}>{name}</Text>
-    </View>
-  );
-}
-
-export function Result({ insets, width, run, outcome, tally, place, hasNext, jump, onAgain, onNext, onRuns, onStar, onCover }: ResultProps) {
+export function Result({ insets, width, run, outcome, tally, place, hasNext, onAgain, onNext, onRuns, onStar, onCover }: ResultProps) {
   const [come] = useState(() => new Animated.Value(0));
   useEffect(() => {
     const show = Animated.timing(come, { toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: true });
@@ -104,18 +91,6 @@ export function Result({ insets, width, run, outcome, tally, place, hasNext, jum
   const narrow = width < 350;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      {jump ? (
-        <Animated.View style={[styles.jump, { top: insets.top + 12, left: insets.left + 14, opacity: come }]} pointerEvents="none">
-          <Slant color={COLORS.navy} height={34} pad={6}>
-            <View style={styles.jumpInside}>
-              <Icon name="play" size={14} color={COLORS.yellow} />
-              <Text style={[LOUD, styles.jumpText]} numberOfLines={1}>
-                {jump.toUpperCase()}
-              </Text>
-            </View>
-          </Slant>
-        </Animated.View>
-      ) : null}
       <Animated.View onLayout={(event) => onCover(event.nativeEvent.layout.height)} style={[styles.foot, { paddingBottom: Math.max(insets.bottom, 12) + 8, paddingLeft: insets.left + 14, paddingRight: insets.right + 14, opacity: come, transform: [{ translateY: come.interpolate({ inputRange: [0, 1], outputRange: [90, 0] }) }] }]} testID="result">
         <View style={styles.card}>
           <View style={styles.head}>
@@ -141,9 +116,19 @@ export function Result({ insets, width, run, outcome, tally, place, hasNext, jum
               {place ? <Text style={[styles.small, EVEN]}>{`No. ${points(place)} overall`}</Text> : null}
             </View>
           </View>
+          {tally.best ? (
+            <View style={styles.trick} accessible accessibilityLabel={`Best trick: ${tally.best.name}, ${points(tally.bestPoints)} points`} testID="best-trick">
+              <View style={styles.trickText}>
+                <Text style={styles.small}>Best trick</Text>
+                <Text style={[LOUD, styles.trickName]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                  {tally.best.name}
+                </Text>
+              </View>
+              <Text style={[LOUD, EVEN, styles.trickPoints]}>{`+${points(tally.bestPoints)}`}</Text>
+            </View>
+          ) : null}
           <View style={styles.facts}>
             <Fact name="Gates" value={`${tally.gates}/${tally.gatesInAll}`} />
-            <Fact name="Best trick" value={tally.best ? points(tally.bestPoints) : '–'} />
             <Fact name="Longest air" value={`${tally.air.toFixed(1)} s`} />
             <Fact name="Top speed" value={`${Math.round(tally.fastest * 3.6)} km/h`} />
           </View>
@@ -177,9 +162,6 @@ export function Result({ insets, width, run, outcome, tally, place, hasNext, jum
 }
 
 const styles = StyleSheet.create({
-  jump: { position: 'absolute', maxWidth: '72%' },
-  jumpInside: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  jumpText: { fontSize: 17, lineHeight: 22 },
   foot: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: 12, alignSelf: 'center', width: '100%', maxWidth: 520, marginHorizontal: 'auto' },
   card: { borderRadius: 20, padding: 16, gap: 12, backgroundColor: COLORS.panel },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
@@ -191,10 +173,11 @@ const styles = StyleSheet.create({
   scoreNarrow: { fontSize: 42, lineHeight: 50 },
   record: { fontSize: 17, lineHeight: 22, color: COLORS.navy },
   small: { color: COLORS.quiet, fontSize: 14, lineHeight: 19, fontWeight: '600' },
+  trick: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10 },
+  trickText: { flexShrink: 1 },
+  trickName: { fontSize: 19, lineHeight: 25 },
+  trickPoints: { fontSize: 19, lineHeight: 25, color: COLORS.yellow },
   facts: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderTopWidth: 1, borderBottomWidth: 1, borderColor: COLORS.line },
-  fact: { alignItems: 'flex-start' },
-  factValue: { fontSize: 18, lineHeight: 23 },
-  factName: { color: COLORS.quiet, fontSize: 12, lineHeight: 16, fontWeight: '600' },
   goals: { gap: 8 },
   goal: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   goalText: { flexShrink: 1, color: COLORS.quiet, fontSize: 16, lineHeight: 21, fontWeight: '600' },

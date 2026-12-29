@@ -12,22 +12,20 @@ import { moveBody, type Body } from './body';
 import { coach, createCoach, type Coach } from './coach';
 import { poseOf, type Pose } from './pose';
 import type { Profile } from './profile';
-import { createReplay, stepReplay, type Replay } from './replay';
 import type { Input } from './rider';
 import { createSession, start, stepSession, type Session } from './session';
-import { between, finishView, gateView, gearView, type View } from './views';
+import { between, finishView, gateView, gearView, swing, type View } from './views';
 
 /** `drop`: the camera goes to its place behind the rider, and the start beeps. */
 export type Scene = 'title' | 'gear' | 'drop' | 'run' | 'result';
 
-/** `cut`: the picture jumps to another place. `finish`: the ride is over and the results can come. */
-export type Sign = 'beep' | 'cut' | 'finish';
+/** `finish`: the ride is over and the results can come. */
+export type Sign = 'beep' | 'finish';
 
 export interface Show {
   place: Place;
   session: Session;
   coach: Coach;
-  replay: Replay | null;
   scene: Scene;
   /** Seconds in this scene, and altogether. */
   time: number;
@@ -54,8 +52,10 @@ const DROP = 1.5;
 const DROP_AGAIN = 0.8;
 /** Seconds between the finish line and the results. */
 const AFTER_FINISH = 2.1;
+/** Seconds in which the camera goes round the rider to its place behind the results. */
+const ROUND = 2.6;
 /** Without a thumb on anything. */
-export const IDLE: Readonly<Input> = { steer: 0, flip: false, slideX: 0, slideY: 0 };
+export const IDLE: Readonly<Input> = { steer: 0, hold: false, slideX: 0, slideY: 0 };
 
 export function createShow(place: Place, profile: Pick<Profile, 'stance' | 'slowMotion' | 'lessons'>, covered = 0.4): Show {
   const { plan } = place.ground.course;
@@ -64,7 +64,6 @@ export function createShow(place: Place, profile: Pick<Profile, 'stance' | 'slow
     place,
     session: createSession(place, profile.stance, profile.slowMotion),
     coach: createCoach(profile.lessons),
-    replay: null,
     scene: 'title',
     time: 0,
     clock: 0,
@@ -88,7 +87,6 @@ export function createShow(place: Place, profile: Pick<Profile, 'stance' | 'slow
 export function again(show: Show, profile: Pick<Profile, 'stance' | 'slowMotion' | 'lessons'>): void {
   show.session = createSession(show.place, profile.stance, profile.slowMotion);
   show.coach = createCoach(profile.lessons);
-  show.replay = null;
   show.stance = profile.stance;
   show.hop = 0;
   show.from = null;
@@ -99,13 +97,8 @@ export function enter(show: Show, scene: Scene): void {
   show.scene = scene;
   show.time = 0;
   const near = (before === 'title' || before === 'gear') && scene !== 'result' && scene !== 'run';
-  show.from = near ? { ...show.view } : null;
-  show.long = scene === 'drop' ? DROP - 0.15 : 0.7;
-  if (scene === 'result') {
-    const { best } = show.session.film;
-    show.replay = best ? createReplay(best, show.place.ground, show.sunRight, show.cover) : null;
-    show.signs.push('cut');
-  }
+  show.from = near || scene === 'result' ? { ...show.view } : null;
+  show.long = scene === 'drop' ? DROP - 0.15 : scene === 'result' ? ROUND : 0.7;
   if (scene === 'drop') show.signs.push('beep');
 }
 
@@ -151,7 +144,7 @@ function goalOf(show: Show): View {
   const { rider } = session;
   if (scene === 'gear') return gearView(place.ground, rider.x, rider.y, rider.z, clock, sunRight, cover);
   if (scene === 'title') return gateView(place.ground, rider.x, rider.y, rider.z, clock, sunRight, cover);
-  if (scene === 'result') return show.replay?.camera ?? finishView(place.ground, rider.x, rider.y, rider.z, clock, sunRight, cover);
+  if (scene === 'result') return finishView(place.ground, rider.x, rider.y, rider.z, show.time, rider.stance, cover);
   return session.camera;
 }
 
@@ -178,22 +171,16 @@ export function stepShow(show: Show, input: Input, dt: number): void {
     coach(show.coach, session, input, dt);
     if (session.after >= AFTER_FINISH && before < AFTER_FINISH) show.signs.push('finish');
   }
-  if (show.scene === 'result') {
-    if (show.replay) {
-      show.replay.covered = show.cover;
-      if (stepReplay(show.replay, dt)) show.signs.push('cut');
-    } else stepSession(session, IDLE, dt);
-  }
+  if (show.scene === 'result') stepSession(session, IDLE, dt);
   const goal = goalOf(show);
   const t = show.from && show.scene !== 'run' ? show.time / show.long : 1;
-  Object.assign(show.view, t < 1 && show.from ? between(show.from, goal, t) : goal, { rush: show.scene === 'run' ? session.camera.rush : 0 });
+  Object.assign(show.view, t >= 1 || !show.from ? goal : show.scene === 'result' ? swing(show.place.ground, show.from, goal, session.rider.x, session.rider.y, t) : between(show.from, goal, t), { rush: show.scene === 'run' ? session.camera.rush : 0 });
   const wish = show.scene === 'drop' ? clamp01((show.time - (show.from ? 0.7 : 0.1)) / 0.4) : show.scene === 'run' ? 1 - clamp01(session.after / 0.4) : 0;
   show.controls = show.scene === 'drop' ? Math.max(show.controls, wish) : wish;
 }
 
 /** The parts of the show that the stage draws. */
 export function shownOf(show: Show): { pose: Pose; body: Body; camera: View & { rush: number }; gate: number; deep: number; passed: number } {
-  const { replay, session, view } = show;
-  if (replay && show.scene === 'result') return { pose: replay.pose, body: replay.body, camera: view, gate: -1, deep: 0, passed: replay.passed };
+  const { session, view } = show;
   return { pose: session.pose, body: session.body, camera: view, gate: session.gate, deep: session.rider.deep, passed: show.scene === 'run' || show.scene === 'result' ? session.passed : 0 };
 }

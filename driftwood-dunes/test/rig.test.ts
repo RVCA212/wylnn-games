@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { GRIP, closeHands } from '../src/golfer/grip';
 import { readModel } from '../src/golfer/model';
 import { BONES, HOLDS, ROWS, ballSpot, newPosed, poseGolfer, skeletonOf, type Moment, type Vec3 } from '../src/golfer/rig';
 
@@ -43,9 +44,51 @@ describe('the golfer', () => {
     for (const hold of Object.values(HOLDS)) {
       for (const moment of swing()) {
         const posed = poseGolfer(skeleton, hold, moment, newPosed());
-        // The left hand never lets go. The right may come off a little at the very top and at the finish.
+        // Neither hand ever lets go.
         expect(far(posed.wrists[0], posed.grips[0])).toBeLessThan(0.012);
-        expect(far(posed.wrists[1], posed.grips[1])).toBeLessThan(0.14);
+        expect(far(posed.wrists[1], posed.grips[1])).toBeLessThan(0.012);
+      }
+    }
+  });
+
+  it('has its fingers closed round the grip', () => {
+    const hands = [BONES.indexOf('handL'), BONES.indexOf('handR')] as const;
+    const open = model.parts.arms!;
+    const shut = closeHands(open, model.joints, hands);
+    // In the hand's own space: how far each corner of the left hand is from the middle of the grip.
+    const { handL: wrist, knuckleL, thumbL } = model.joints as Record<string, Vec3>;
+    const less = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+    const dot = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b.z;
+    const unit = (a: Vec3): Vec3 => ({ x: a.x / Math.sqrt(dot(a, a)), y: a.y / Math.sqrt(dot(a, a)), z: a.z / Math.sqrt(dot(a, a)) });
+    const d = unit(less(knuckleL!, wrist!));
+    const thumb = less(thumbL!, wrist!);
+    const t = unit(less(thumb, { x: d.x * dot(thumb, d), y: d.y * dot(thumb, d), z: d.z * dot(thumb, d) }));
+    const p = { x: d.y * t.z - d.z * t.y, y: d.z * t.x - d.x * t.z, z: d.x * t.y - d.y * t.x };
+    const place = (part: typeof open, i: number): { gap: number; high: number } => {
+      const from = less({ x: part.position[i * 3]!, y: part.position[i * 3 + 1]!, z: part.position[i * 3 + 2]! }, wrist!);
+      const high = dot(from, p) - GRIP.above;
+      return { gap: Math.hypot((dot(from, d) - GRIP.along) * GRIP.sin - dot(from, t) * GRIP.cos, high), high };
+    };
+    let fingers = 0;
+    for (let i = 0; i < open.position.length / 3; i += 1) {
+      if (open.joints[i * 4] !== hands[0] || open.weights[i * 4]! < 255) continue;
+      const before = place(open, i);
+      if (before.high < 0.02) continue;
+      const after = place(shut, i);
+      fingers += 1;
+      // Round the grip, which is about a centimetre thick to each side: pressed onto it a little, and not far off it.
+      expect(after.gap).toBeGreaterThan(0.006);
+      expect(after.gap).toBeLessThan(0.05);
+    }
+    expect(fingers).toBeGreaterThan(150);
+    // The arm has not moved.
+    for (let i = 0; i < open.position.length / 3; i += 1) if (!hands.includes(open.joints[i * 4]!)) expect(shut.position[i * 3]).toBe(open.position[i * 3]);
+  });
+
+  it('never swings the club head into the ground', () => {
+    for (const hold of Object.values(HOLDS)) {
+      for (const part of ['back', 'down', 'through'] as const) {
+        for (let at = 0; at <= 1; at += 0.01) expect(poseGolfer(skeleton, hold, { part, at }, newPosed()).club.head.z).toBeGreaterThan(0.005);
       }
     }
   });

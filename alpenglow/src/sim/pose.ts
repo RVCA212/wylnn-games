@@ -1,6 +1,6 @@
-/** The part of the rider's state that shows on the screen. The picture is drawn from a pose; a replay is a row of poses. */
+/** The part of the rider's state that shows on the screen. The picture is drawn from a pose. */
 import { addScaled, cross, lerp, normalize, reject, rotateAround, scale, type Vec3 } from '../math/vec';
-import { clamp } from '../math/numbers';
+import { clamp, mix, step } from '../math/numbers';
 import type { Rider } from './rider';
 
 export type Mode = 'ride' | 'air' | 'fall';
@@ -43,8 +43,13 @@ export interface Pose {
   grab: string;
   /** How far the hand has got to the board, 0 to 1. */
   held: number;
-  /** The eyes go a little to where the thumb steers. */
+  /** The eyes go a little to where the thumb steers, and after the finish back up the mountain. */
   lookX: number;
+  lookY: number;
+  /** How far the arms hang down, as they do when nothing is to be balanced, 0 to 1. */
+  calm: number;
+  /** How far both arms are up, 0 to 1. */
+  cheer: number;
 }
 
 export function createPose(): Pose {
@@ -76,6 +81,9 @@ export function createPose(): Pose {
     grab: '',
     held: 0,
     lookX: 0,
+    lookY: 0,
+    calm: 0,
+    cheer: 0,
   };
 }
 
@@ -136,11 +144,10 @@ export function poseOf(rider: Rider, leaving: Leaving, landing: { gx: number; gy
   const up = normalize(lerp(lerp(leaving.up, TOP, Math.min(1, done * 2)), down, clamp(done * 1.6 - 0.6, 0, 1)));
   const way = normalize(reject({ x: rider.vx, y: rider.vy, z: 0 }, up));
   const side = cross(way, up);
-  // First round the body, then the body head over heels.
+  // First round the upright body, then the whole of it round the axis of the throw.
   const nose = rotateAround(scale(way, flight.backwards ? -1 : 1), up, -flight.spin);
-  // With both at once the body lies on its side a little: that is what makes it a cork.
-  const cork = clamp(flight.spinRate / 5, -1, 1) * clamp(Math.abs(flight.flipRate) / 5, 0, 1) * 0.42;
-  const over = (v: Vec3): Vec3 => rotateAround(cork ? rotateAround(v, way, cork) : v, side, flight.flip);
+  const axis = addScaled(scale(side, Math.sin(flight.axis)), up, -Math.cos(flight.axis));
+  const over = (v: Vec3): Vec3 => rotateAround(v, axis, flight.over);
   const top = over(up);
   out.nose = over(nose);
   out.up = top;
@@ -161,4 +168,23 @@ export function poseOf(rider: Rider, leaving: Leaving, landing: { gx: number; gy
   out.grab = flight.grab;
   out.held = flight.held;
   return out;
+}
+
+/**
+ * What a rider does who has come to a stop beyond the finish: they breathe, and look back up the mountain and round.
+ * `time` is in seconds since the finish, `cheering` in seconds since they began to cheer, and less than 0 when they do not.
+ */
+export function calmDown(pose: Pose, time: number, cheering: number): void {
+  const still = step(3, 0.3, pose.speed);
+  const cheer = cheering < 0 ? 0 : step(0, 0.3, cheering) * (1 - step(2.3, 3.1, cheering));
+  pose.turn *= 1 - still;
+  pose.lean = mix(pose.lean, 0.025 * Math.sin(time * 0.7), still);
+  pose.tuck = Math.max(pose.tuck, still * (1 - cheer) * (0.1 + 0.09 * Math.sin(time * 1.7)));
+  pose.lookX = still * 0.9 * Math.sin(time * 0.5);
+  pose.lookY = -still * 1.6 * step(-0.2, 0.5, Math.sin(time * 0.37));
+  // The arms go up and down twice, and the knees with them.
+  const beat = Math.sin(cheering * 7.5);
+  pose.calm = still;
+  pose.cheer = still * cheer * (0.85 + 0.15 * beat);
+  pose.push = Math.max(pose.push, still * mix(0.5, 0.45 + 0.35 * beat, cheer));
 }

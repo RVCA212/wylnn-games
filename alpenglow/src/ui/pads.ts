@@ -1,7 +1,7 @@
 /**
  * The two controls. The dial at the left steers: the thumb holds its knob and slides it to the side. The button at
- * the right flips, and a thumb that slides away from where it came down says more: which hand grabs the board, or
- * that the flip goes forward.
+ * the right holds the board, and a thumb that slides away from where it came down says more: down or up is a flip,
+ * and a side is another grab.
  *
  * A thumb does not have to hit them. The left half of the screen is the dial, and it comes to where the thumb is;
  * the right half is the button. Nothing here knows about React, so it can be tested.
@@ -27,9 +27,9 @@ export interface Pads {
   knob: number;
   steering: number | null;
   /** The button. */
-  flipX: number;
-  flipY: number;
-  flipRadius: number;
+  buttonX: number;
+  buttonY: number;
+  buttonRadius: number;
   pressing: number | null;
   /** Where the thumb came down on the button, and how far it is from there: 1 is `SLIDE` points, to the right and up. */
   fromX: number;
@@ -47,7 +47,7 @@ const TRAVEL = 0.6;
 const SLIDE = 46;
 
 export function createPads(): Pads {
-  return { dialX: 0, dialY: 0, restX: 0, restY: 0, dialRadius: 49, knob: 0, steering: null, flipX: 0, flipY: 0, flipRadius: 44, pressing: null, fromX: 0, fromY: 0, slideX: 0, slideY: 0, swapped: false, width: 390 };
+  return { dialX: 0, dialY: 0, restX: 0, restY: 0, dialRadius: 49, knob: 0, steering: null, buttonX: 0, buttonY: 0, buttonRadius: 44, pressing: null, fromX: 0, fromY: 0, slideX: 0, slideY: 0, swapped: false, width: 390 };
 }
 
 /** Puts the controls where they belong on a screen of this size. */
@@ -55,13 +55,13 @@ export function placePads(pads: Pads, width: number, height: number, bottom: num
   // On a wide screen they stay as big as a thumb needs them.
   const unit = Math.min(width, height * 0.62, 470);
   pads.dialRadius = unit * 0.128;
-  pads.flipRadius = unit * 0.115;
+  pads.buttonRadius = unit * 0.115;
   const y = height - Math.max(bottom + pads.dialRadius + 22, height * 0.132);
   const [left, right] = [Math.min(width * 0.182, unit * 0.2), width - Math.min(width * 0.183, unit * 0.2)];
   pads.restX = swapped ? right : left;
   pads.restY = y;
-  pads.flipX = swapped ? left : right;
-  pads.flipY = y;
+  pads.buttonX = swapped ? left : right;
+  pads.buttonY = y;
   pads.swapped = swapped;
   pads.width = width;
   if (pads.steering === null) {
@@ -124,7 +124,7 @@ export function dropPads(pads: Pads): void {
 /** What the thumbs say for the next picture. Once a picture, `dt` seconds after the last one. */
 export function readPads(pads: Pads, dt: number, input: Input): void {
   input.steer = pads.steering === null ? 0 : clamp(pads.knob / (pads.dialRadius * TRAVEL), -1, 1);
-  input.flip = pads.pressing !== null;
+  input.hold = pads.pressing !== null;
   input.slideX = pads.slideX;
   input.slideY = pads.slideY;
   if (pads.steering !== null) return;

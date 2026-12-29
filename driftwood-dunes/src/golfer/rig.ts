@@ -10,6 +10,8 @@
  * the ball is), z up. The target is to the left, at -x. The middle between the feet is the origin.
  */
 
+import { GRIP } from './grip';
+
 export interface Vec3 {
   x: number;
   y: number;
@@ -91,8 +93,6 @@ export interface Skeleton {
   forearm: number;
   thigh: number;
   shin: number;
-  /** From the wrist to the middle of the palm, where a club is held. */
-  palm: number;
   /** How high the ankle is above the sole. */
   ankle: number;
 }
@@ -119,7 +119,6 @@ export function skeletonOf(joints: Record<string, Vec3>): Skeleton {
     forearm: size(sub(at[HAND!]!, at[FOREARM!]!)),
     thigh: size(sub(at[SHIN!]!, at[THIGH!]!)),
     shin: size(sub(at[FOOT!]!, at[SHIN!]!)),
-    palm: size(sub(joints.knuckleL!, at[HAND!]!)) * 0.72,
     ankle: at[FOOT!]!.z,
   };
 }
@@ -160,6 +159,8 @@ export function ballSpot(hold: Hold): Vec3 {
 }
 
 const HEAD_LOW = 0.018;
+/** A collarbone turns this far toward the club at most. */
+const MOST_COLLAR = 20 * DEG;
 
 function handsAtAddress(hold: Hold): Vec3 {
   return v(-hold.forward * 0.45 - 0.02, hold.reach, hold.length * Math.sin(hold.lie) + HEAD_LOW);
@@ -276,6 +277,40 @@ export function newPosed(): Posed {
   return { bones: new Float32Array(BONES.length * ROWS), club: { grip: v(0, 0, 0), shaft: v(0, 0, -1), toe: v(0, 1, 0), head: v(0, 0, 0) }, wrists: [v(0, 0, 0), v(0, 0, 0)], grips: [v(0, 0, 0), v(0, 0, 0)] };
 }
 
+/** What the golfer does besides the swing, see `manner.ts`. All of it is 0 for a golfer who only swings. */
+export interface Manner {
+  /** Moves the golfer a little while it waits, from -1 to 1. */
+  breath: number;
+  /** How far the club head has gone back from the ball in a waggle, from 0 to 1. */
+  waggle: number;
+  /** How much the eyes go their own way, from 0 to 1, and where to: how far round toward the target, and how far up. */
+  look: number;
+  turn: number;
+  up: number;
+  /** After the swing: how far the club has come down from the finish, from 0 to 1. */
+  rest: number;
+  /** How much the shoulders hang, from 0 to 1. */
+  slump: number;
+  /** For joy the left hand takes the club up over the head, and the right one lets go: how high it is, from 0 to 1. */
+  cheer: number;
+}
+
+export const newManner = (): Manner => ({ breath: 0, waggle: 0, look: 0, turn: 0, up: 0, rest: 0, slump: 0, cheer: 0 });
+const STILL: Readonly<Manner> = newManner();
+
+/** The way of the club from the finish down to rest: it goes back over the shoulder as it came, and then down in front. */
+const RESTING = {
+  hands: v(-0.46, -0.02, 1.0),
+  shaft: [v(-0.95, 0.1, 0.2), v(-0.6, 0.15, -0.72)],
+  toe: [v(-0.2, -0.4, 1), v(-0.8, 0.1, 0.6)],
+} as const;
+/** The way of the club up over the head: with its head out in front halfway. */
+const CHEERING = {
+  hands: [v(-0.26, 0.5, 1.26), v(-0.36, 0.3, 1.8)],
+  shaft: [v(-0.25, 0.85, 0.2), v(-0.3, 0.12, 0.94)],
+  toe: [v(0, -0.2, 1), v(0, -1, 0)],
+} as const;
+
 /** Bends a limb of two bones from `root` to `goal`. The middle joint goes to the side that `pole` points to. */
 function bend(root: Vec3, goal: Vec3, first: number, second: number, pole: Vec3): { middle: Vec3; end: Vec3 } {
   const way = sub(goal, root);
@@ -304,11 +339,8 @@ function write(out: Float32Array, bone: number, turn: Turn, from: Vec3, to: Vec3
   out[at + 11] = to.z - moved.z;
 }
 
-/**
- * Works out the golfer and the club for a moment of the swing.
- * `breath` moves the golfer a little while it waits, from -1 to 1.
- */
-export function poseGolfer(skeleton: Skeleton, hold: Hold, moment: Moment, out: Posed, breath = 0): Posed {
+/** Works out the golfer and the club for a moment of the swing. */
+export function poseGolfer(skeleton: Skeleton, hold: Hold, moment: Moment, out: Posed, manner: Readonly<Manner> = STILL): Posed {
   const { at: rest } = skeleton;
   const back = moment.part === 'through' ? 0 : clamp(moment.at, 0, 1.1) * hold.most;
   const on = moment.part === 'through' ? clamp(moment.at, 0, 1) * (hold.putter ? 0.3 : 0.25 + 0.75 * hold.most) : 0;
@@ -316,14 +348,17 @@ export function poseGolfer(skeleton: Skeleton, hold: Hold, moment: Moment, out: 
   const sine = (t: number): number => Math.sin((clamp(t, 0, 1) * Math.PI) / 2);
   const hands0 = handsAtAddress(hold);
   const ball = ballSpot(hold);
-  const shaft0 = unit(sub(v(ball.x, ball.y, HEAD_LOW), hands0));
+  /** Where the club head is before the swing: at the ball, or back from it in a waggle, up and in, so that it is seen from behind. */
+  const headAtBall = v(ball.x + manner.waggle * 0.42, ball.y - manner.waggle * 0.16, HEAD_LOW + manner.waggle * 0.6);
+  const shaft0 = unit(sub(headAtBall, hands0));
+  const rest01 = moment.part === 'through' ? smooth(manner.rest) : 0;
 
   // ---- The body: how far it is turned, bent and shifted.
   let shoulders: number;
   let hips: number;
   let lean = (hold.putter ? 40 : 35) * DEG;
   let shift: number;
-  let high = hold.putter ? 0.925 : 0.905;
+  let high = hold.putter ? 0.925 : 0.868;
   let heel = 0;
   let headTurn = 0;
   let headDown = (hold.putter ? 50 : 40) * DEG;
@@ -338,7 +373,7 @@ export function poseGolfer(skeleton: Skeleton, hold: Hold, moment: Moment, out: 
     hips = (35 + 55 * sine(on)) * DEG;
     lean = (35 - 28 * smooth(on)) * DEG;
     shift = -0.06 - 0.1 * smooth(on);
-    high = 0.905 + 0.05 * smooth(on);
+    high = 0.868 + 0.05 * smooth(on);
     heel = smooth(on * 1.3) * 70 * DEG;
     headTurn = smooth((on - 0.25) / 0.5) * 82 * DEG;
     headDown = (40 - 34 * smooth((on - 0.25) / 0.5)) * DEG;
@@ -350,8 +385,20 @@ export function poseGolfer(skeleton: Skeleton, hold: Hold, moment: Moment, out: 
     shift = 0.035 * sine(back) - (down ? 0.06 * open : 0) - (down ? 0.035 * sine(back) * open : 0);
     heel = down ? smooth(open * 1.4 - 0.6) * 16 * DEG : 0;
   }
+  // At rest after the shot the golfer stands up straight, and turned to the target after a full swing.
+  const ease = (value: number, goal: number): number => value + (goal - value) * rest01;
+  lean = ease(lean, 7 * DEG) + manner.slump * 13 * DEG;
+  high = ease(high, 0.935);
+  heel = ease(heel, Math.min(heel, 14 * DEG));
+  if (!hold.putter) {
+    shift = ease(shift, -0.05);
+    shoulders = ease(shoulders, 72 * DEG);
+    hips = ease(hips, 56 * DEG);
+  }
+  headTurn += (manner.turn - headTurn) * manner.look;
+  headDown += (-manner.up - headDown) * manner.look;
   const swayed = hold.putter ? 0 : 1;
-  const pelvisAt = v(shift, -0.1 + breath * 0.004, high + breath * 0.003);
+  const pelvisAt = v(shift + manner.waggle * 0.012, -0.1 + manner.breath * 0.004, high + manner.breath * 0.003);
   const pelvisTurn = times(turnZ(hips), turnX(-lean * 0.3));
   const spineTurn = times(turnX(-lean * 0.62), turnZ((hips + shoulders) / 2));
   // The shoulders turn about the spine, which leans: so the left shoulder comes down as it comes round.
@@ -382,10 +429,17 @@ export function poseGolfer(skeleton: Skeleton, hold: Hold, moment: Moment, out: 
     hands = add(pivot, apply(swing, sub(hands0, pivot)));
     shaft = apply(swing, shaft0);
     toe = v(0, 1, 0);
+    // Afterwards the putter hangs in front of the golfer.
+    hands = lerp(hands, v(-0.04, 0.22, 0.93), rest01);
+    shaft = unit(lerp(shaft, v(-0.05, 0.16, -0.98), rest01));
   } else if (moment.part === 'through') {
-    hands = add(hands0, through(HANDS_THROUGH, on));
-    shaft = unit(through([[0, shaft0.x, shaft0.y, shaft0.z], ...SHAFT_THROUGH.slice(1)], on));
-    toe = through(TOE_THROUGH, on);
+    const shafts: readonly Key[] = [[0, shaft0.x, shaft0.y, shaft0.z], ...SHAFT_THROUGH.slice(1)];
+    const over = Math.min(on, 0.6);
+    const down = (from: Vec3, high: Vec3, front: Vec3, low: Vec3): Vec3 => through([[0, from.x, from.y, from.z], [0.4, high.x, high.y, high.z], [0.7, front.x, front.y, front.z], [1, low.x, low.y, low.z]], rest01);
+    const [handsHigh, handsNow] = [add(hands0, through(HANDS_THROUGH, over)), add(hands0, through(HANDS_THROUGH, on))];
+    hands = down(handsNow, handsHigh, lerp(handsHigh, RESTING.hands, 0.6), RESTING.hands);
+    shaft = unit(down(unit(through(shafts, on)), unit(through(shafts, over)), ...RESTING.shaft));
+    toe = down(through(TOE_THROUGH, on), through(TOE_THROUGH, over), ...RESTING.toe);
   } else {
     hands = add(hands0, through(HANDS_BACK, back));
     const keys = down ? SHAFT_DOWN : SHAFT_BACK;
@@ -393,30 +447,77 @@ export function poseGolfer(skeleton: Skeleton, hold: Hold, moment: Moment, out: 
     toe = through(TOE_BACK, back);
   }
   hands = add(hands, v(shift * 0.5, 0, 0));
+  const cheer = smooth(manner.cheer);
+  if (cheer > 0) {
+    const up = (from: Vec3, front: Vec3, high: Vec3): Vec3 => through([[0, from.x, from.y, from.z], [0.5, front.x, front.y, front.z], [1, high.x, high.y, high.z]], cheer);
+    hands = up(hands, ...CHEERING.hands);
+    shaft = unit(up(shaft, ...CHEERING.shaft));
+    toe = up(toe, ...CHEERING.toe);
+  }
 
-  // ---- The arms. The left arm is the long one: where it cannot reach, the hands come to it.
+  // ---- The arms.
   const sides = [0, 1] as const;
-  const shouldersAt = sides.map((side) => {
-    const collar = add(chestAt, apply(chestTurn, sub(rest[CLAVICLE! + side]!, rest[CHEST!]!)));
-    write(out.bones, CLAVICLE! + side, chestTurn, rest[CLAVICLE! + side]!, collar);
-    return add(collar, apply(chestTurn, sub(rest[ARM! + side]!, rest[CLAVICLE! + side]!)));
-  });
+  const collars = sides.map((side) => add(chestAt, apply(chestTurn, sub(rest[CLAVICLE! + side]!, rest[CHEST!]!))));
+  const shouldersAt = sides.map((side) => add(collars[side]!, apply(chestTurn, sub(rest[ARM! + side]!, rest[CLAVICLE! + side]!))));
   const armLength = (skeleton.upperArm + skeleton.forearm) * 0.985;
   const gripOf = (side: number, top: Vec3): Vec3 => add(top, scale(shaft, side === 0 ? 0.045 : 0.125));
-  // The wrist is a palm's length short of the grip, toward its own shoulder.
-  const wristFor = (side: number, grip: Vec3): Vec3 => add(grip, scale(unit(sub(shouldersAt[side]!, grip)), skeleton.palm));
-  const leadReach = size(sub(wristFor(0, gripOf(0, hands)), shouldersAt[0]!));
-  if (leadReach > armLength) {
-    const pull = unit(sub(shouldersAt[0]!, hands));
-    hands = add(hands, scale(pull, leadReach - armLength));
+  const neckline = scale(add(shouldersAt[0]!, shouldersAt[1]!), 0.5);
+  /** Which way the hands lie on the club, for a place of its top: both the same, palm to palm. */
+  const handsOn = (top: Vec3): { dir: Vec3; thumb: Vec3; palm: Vec3 } => {
+    const flat = (a: Vec3): Vec3 => sub(a, scale(shaft, dot(a, shaft)));
+    // The hands come to the shaft from the side of the arms. Near the ball the arms and the shaft are almost
+    // one line, which has no side: there the club face says it.
+    const arms = flat(unit(sub(gripOf(1, top), neckline)));
+    const line = 1 - smooth((size(arms) - 0.35) / 0.45);
+    const out = unit(sub(arms, scale(unit(flat(toe)), 0.6 * line)));
+    return { dir: add(scale(shaft, GRIP.cos), scale(out, GRIP.sin)), thumb: sub(scale(shaft, GRIP.sin), scale(out, GRIP.cos)), palm: cross(out, shaft) };
+  };
+  let held = handsOn(hands);
+  // From the grip back to the wrist: the shaft lies in front of the palm. The left palm looks away from the target, the right one toward it.
+  const wristFor = (side: number, grip: Vec3): Vec3 => sub(grip, add(scale(held.dir, GRIP.along), scale(held.palm, side === 0 ? GRIP.above : -GRIP.above)));
+  // A shoulder comes forward for an arm that is too short, as far as a collarbone turns.
+  for (const side of sides) {
+    const collar = collars[side]!;
+    const wrist = wristFor(side, gripOf(side, hands));
+    const from = sub(shouldersAt[side]!, collar);
+    const hinge = cross(from, sub(wrist, collar));
+    const short = size(sub(wrist, shouldersAt[side]!)) - armLength;
+    const angle = MOST_COLLAR * smooth((short + 0.03) / 0.09);
+    const goal = add(scale(from, Math.cos(angle)), scale(cross(unit(hinge), from), Math.sin(angle)));
+    const turned = between(frameOf(from, hinge), frameOf(goal, hinge));
+    write(out.bones, CLAVICLE! + side, times(turned, chestTurn), rest[CLAVICLE! + side]!, collar);
+    shouldersAt[side] = add(collar, goal);
+  }
+  /** The club head slides along the ground where the swing would take it below: the shaft lies flatter there. */
+  const overGround = (): void => {
+    const low = (HEAD_LOW - hands.z) / hold.length;
+    if (shaft.z >= low) return;
+    const flat = Math.sqrt((1 - low * low) / (shaft.x * shaft.x + shaft.y * shaft.y));
+    shaft = v(shaft.x * flat, shaft.y * flat, low);
+    held = handsOn(hands);
+  };
+  // Where an arm cannot reach the club, the club comes to it. The left arm has the last word: that hand never lets go.
+  const holding = [1, 1 - smooth(cheer * 4)] as const;
+  for (let i = 0; i < 6; i += 1) {
+    overGround();
+    for (const side of [1, 0] as const) {
+      const wrist = wristFor(side, gripOf(side, hands));
+      const short = size(sub(wrist, shouldersAt[side]!)) - armLength;
+      if (short <= 0) continue;
+      hands = add(hands, scale(unit(sub(shouldersAt[side]!, wrist)), (short + 0.0005) * holding[side]));
+      held = handsOn(hands);
+    }
   }
   if (moment.part !== 'through' && !hold.putter && back < 0.02) {
     // At the ball the club head must be where the ball is, whatever the body has done.
-    shaft = unit(sub(v(ball.x, ball.y, HEAD_LOW), hands));
+    shaft = unit(sub(headAtBall, hands));
+    held = handsOn(hands);
   }
   for (const side of sides) {
     const grip = gripOf(side, hands);
-    const wrist = wristFor(side, grip);
+    const loose = side === 1 ? cheer : 0;
+    // A hand that has let go hangs beside the leg.
+    const wrist = lerp(wristFor(side, grip), add(shouldersAt[side]!, v(0.1, 0.1, -0.5)), loose);
     // The left elbow points down and at the target, the right one down and behind.
     const pole = apply(chestTurn, side === 0 ? v(-0.5, -0.25, -0.8) : v(0.45, -0.5, -0.75));
     const arm = bend(shouldersAt[side]!, wrist, skeleton.upperArm, skeleton.forearm, pole);
@@ -427,8 +528,8 @@ export function poseGolfer(skeleton: Skeleton, hold: Hold, moment: Moment, out: 
     const lowerTurn = between(skeleton.frames[FOREARM! + side]!, frameOf(lower, hinge));
     write(out.bones, ARM! + side, upperTurn, rest[ARM! + side]!, shouldersAt[side]!);
     write(out.bones, FOREARM! + side, lowerTurn, rest[FOREARM! + side]!, arm.middle);
-    // The hand lies along the way to the grip, with the thumb down the shaft.
-    const handTurn = between(skeleton.frames[HAND! + side]!, frameOf(sub(grip, arm.end), shaft));
+    // It goes on straight from the arm, with the thumb to the front.
+    const handTurn = between(skeleton.frames[HAND! + side]!, frameOf(lerp(held.dir, unit(lower), loose), lerp(held.thumb, v(-0.4, 1, 0), loose)));
     write(out.bones, HAND! + side, handTurn, rest[HAND! + side]!, arm.end);
     out.wrists[side] = arm.end;
     out.grips[side] = wrist;

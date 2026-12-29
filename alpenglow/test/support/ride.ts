@@ -41,8 +41,17 @@ export const aim: Thumbs = ({ rider, gate, place }) => {
 /** The flight is long enough for a trick. */
 export const flying = ({ flight }: Rider): boolean => flight !== null && flight.time + flight.left > 1.4;
 
-/** Holds the button until the snow is in sight again after so many flips. */
-export const flips = (count: number, slide: Partial<Input> = {}): Thumbs => ({ rider }) => (flying(rider) && Math.abs(rider.flight!.flip) < FULL * count - 1.6 ? { flip: true, ...slide } : {});
+/** Holds a flip until the snow is in sight again after so many turns: the thumb slides down, or does another `slide`. */
+export const flips = (count: number, slide: Partial<Input> = {}): Thumbs => ({ rider }) => {
+  if (!flying(rider) || rider.flight!.over >= FULL * count - 1.1) return {};
+  return { hold: true, slideY: -1, ...slide };
+};
+
+/** Holds both until so many turns round a leaning axis are nearly done. */
+export const corks = (turns: number, way = 1, slide: Partial<Input> = {}): Thumbs => (session) => {
+  const input = flips(turns, slide)(session);
+  return input.hold ? { ...input, steer: way } : input;
+};
 
 /** Holds the dial to one side until so many half turns are nearly done. */
 export const spins = (halves: number, way = 1): Thumbs => ({ rider }) => (flying(rider) && Math.abs(rider.flight!.spin) < Math.PI * halves - 0.5 ? { steer: way } : {});
@@ -58,7 +67,7 @@ export function play(session: Session, thumbs: Thumbs, until: number | ((session
   const most = typeof until === 'number' ? until : 200;
   for (let time = 0; time < most - 1e-9; time += frame) {
     if (typeof until !== 'number' && until(session)) break;
-    stepSession(session, { steer: 0, flip: false, slideX: 0, slideY: 0, ...thumbs(session) }, frame);
+    stepSession(session, { steer: 0, hold: false, slideX: 0, slideY: 0, ...thumbs(session) }, frame);
     cues.push(...session.cues.splice(0));
   }
   return cues;

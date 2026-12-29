@@ -10,7 +10,7 @@ export type Setting = 'sound' | 'slowMotion' | 'swapped';
 const SETTINGS: readonly { key: Setting; name: string; note: string }[] = [
   { key: 'sound', name: 'Sound', note: 'Snow, wind and everything else' },
   { key: 'slowMotion', name: 'Slow motion', note: 'Time slows down in big tricks' },
-  { key: 'swapped', name: 'Dial on the right', note: 'FLIP is on the left then' },
+  { key: 'swapped', name: 'Dial on the right', note: 'The button is on the left then' },
 ];
 
 export function Settings({ insets, profile, onSetting, onClose }: { insets: Insets; profile: Profile; onSetting: (setting: Setting) => void; onClose: () => void }) {

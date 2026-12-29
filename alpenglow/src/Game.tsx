@@ -1,9 +1,8 @@
 /** The game: it opens the mountain, passes the thumbs on to the ride, and shows the panels over it. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, PixelRatio, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { Animated, Easing, PixelRatio, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { Canvas, useCanvasRef, type CanvasRef } from 'react-native-webgpu';
 import { onPause, online, storage, useGameLoop, useSafeAreaInsets, type Insets, type LeaderboardRun } from '@wylnn/sdk';
-import hello from '../assets/hello.jpg';
 import { createSharpness, watchPace } from './render/sharpness';
 import { createStage, type Stage } from './render/stage';
 import { outfitOf } from './sim/outfits';
@@ -14,14 +13,14 @@ import type { Input } from './sim/rider';
 import type { Tally } from './sim/session';
 import { createLoops, hum, playCues, playSign } from './sounds';
 import { Gear } from './ui/Gear';
+import { Hello } from './ui/Hello';
 import { Hud } from './ui/Hud';
-import { Icon } from './ui/parts';
 import { createPads, dropPads, placePads, readPads, touchPads, type Finger } from './ui/pads';
 import { Pause } from './ui/Pause';
 import { Ranks } from './ui/Ranks';
 import { Result } from './ui/Result';
 import { Settings, type Setting } from './ui/Settings';
-import { COLORS, LOUD } from './ui/theme';
+import { COLORS } from './ui/theme';
 import { Title, type Sheet } from './ui/Title';
 import { RUNS, runOf, type RunPlan } from './world/runs';
 import { sceneryOf } from './worlds';
@@ -62,6 +61,8 @@ function Play({ profile, width, height, insets }: PlayProps) {
   const pads = useMemo(createPads, []);
   const [phase, setPhase] = useState<Phase>('loading');
   const [loading, setLoading] = useState(0);
+  /** The first picture is still over the mountain. */
+  const [hello, setHello] = useState(true);
   const [run, setRun] = useState<RunPlan>(() => runOf(profile.run));
   /** The world of the chosen run is on the stage. */
   const [ready, setReady] = useState(false);
@@ -75,7 +76,7 @@ function Play({ profile, width, height, insets }: PlayProps) {
 
   const held = useRef({
     show: null as Show | null,
-    input: { steer: 0, flip: false, slideX: 0, slideY: 0 } as Input,
+    input: { steer: 0, hold: false, slideX: 0, slideY: 0 } as Input,
     loops: createLoops(),
     hud: '',
     sharpness: createSharpness(PixelRatio.get()),
@@ -189,15 +190,13 @@ function Play({ profile, width, height, insets }: PlayProps) {
           if (now.entry === entry) setPlace(answer?.boards.best?.rank ?? null);
         }, console.warn);
     }
-    cover(true);
-    void later(VEIL_IN + 30).then(() => {
-      enter(show, 'result');
-      setEnding({ outcome, tally: session.tally });
-      setPhase('result');
-      setHud(null);
-      cover(false);
-    });
-  }, [cover, profile, run, save]);
+    // Not before the camera has them over the panel.
+    if (outcome.record) session.cheer = session.after + 0.8;
+    enter(show, 'result');
+    setEnding({ outcome, tally: session.tally });
+    setPhase('result');
+    setHud(null);
+  }, [profile, run, save]);
 
   useGameLoop(
     (dt) => {
@@ -221,13 +220,12 @@ function Play({ profile, width, height, insets }: PlayProps) {
         else session.cues.length = 0;
       }
       for (const sign of show.signs) {
-        if (sign === 'cut') picture.cut();
-        else if (sign === 'beep') playSign('beep', profile.sound);
+        if (sign === 'beep') playSign('beep', profile.sound);
         else finish();
       }
       show.signs.length = 0;
       hum(now.loops, profile.sound && phase === 'ride' ? session : null);
-      picture.draw(shownOf(show), dt, show.controls > 0 ? { pads, shown: show.controls, gauges: { charge: session.rider.mode === 'ride' ? Math.min(1, session.rider.press / 0.55) : 0, turned: session.rider.flight?.flip ?? 0, grab: (session.rider.flight?.held ?? 0) > 0.5 } } : null);
+      picture.draw(shownOf(show), dt, show.controls > 0 ? { pads, shown: show.controls, gauges: { charge: session.rider.mode === 'ride' ? Math.min(1, session.rider.press / 0.55) : 0, turned: (session.rider.flight?.over ?? 0) * ((session.rider.flight?.way ?? 0) < 0 ? -1 : 1), grab: (session.rider.flight?.held ?? 0) > 0.5 } } : null);
       if (phase !== 'ride') return;
       const model = hudOf(session, show.coach.advice);
       if (model.key !== now.hud) {
@@ -346,7 +344,6 @@ function Play({ profile, width, height, insets }: PlayProps) {
   );
   const start = useCallback(() => void ride(false), [ride]);
   const restart = useCallback(() => void ride(true), [ride]);
-
   const pause = useCallback(() => {
     sign();
     dropPads(pads);
@@ -388,6 +385,7 @@ function Play({ profile, width, height, insets }: PlayProps) {
     [change, cover, profile, save, sign],
   );
   const next = RUNS[RUNS.indexOf(run) + 1];
+  const helloGone = useCallback(() => setHello(false), []);
 
   const openSheet = useCallback(
     (which: Sheet) => {
@@ -467,7 +465,6 @@ function Play({ profile, width, height, insets }: PlayProps) {
           tally={ending.tally}
           place={place}
           hasNext={next !== undefined && next.opens <= diamondsOf(profile)}
-          jump={held.current.show?.replay?.tape.title ?? ''}
           onAgain={restart}
           onNext={() => void toRuns(next)}
           onRuns={() => void toRuns()}
@@ -475,29 +472,7 @@ function Play({ profile, width, height, insets }: PlayProps) {
           onCover={measure}
         />
       ) : null}
-      {phase === 'loading' || phase === 'no3d' ? <Hello insets={insets} done={phase === 'loading' ? loading : null} /> : null}
-    </View>
-  );
-}
-
-/** A picture of the mountain while the real one is on its way. */
-function Hello({ insets, done }: { insets: Insets; /** 0 to 1. `null` when this phone cannot show the mountain. */ done: number | null }) {
-  return (
-    <View style={[StyleSheet.absoluteFill, styles.hello]}>
-      <Image source={hello} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} />
-      <View style={[styles.helloName, { top: insets.top + 6, left: insets.left + 18 }]}>
-        <Icon name="peaks" size={40} color={COLORS.yellow} />
-        <Text style={[LOUD, styles.helloTitle]}>ALPENGLOW</Text>
-      </View>
-      <View style={[styles.helloFoot, { bottom: insets.bottom + 40 }]}>
-        {done === null ? (
-          <Text style={styles.helloText}>Alpenglow needs a phone that can draw in 3D with WebGPU, and this one cannot.</Text>
-        ) : (
-          <View style={styles.bar} accessibilityRole="progressbar" accessibilityLabel="Loading">
-            <View style={[styles.barDone, { width: `${Math.round(done * 100)}%` }]} />
-          </View>
-        )}
-      </View>
+      {hello ? <Hello insets={insets} width={width} profile={profile} run={run} done={phase === 'no3d' ? null : loading} over={phase !== 'loading' && phase !== 'no3d'} onGone={helloGone} /> : null}
     </View>
   );
 }
@@ -538,13 +513,6 @@ export function Game() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#9fc3e2' },
+  screen: { flex: 1, backgroundColor: COLORS.dusk },
   veil: { backgroundColor: '#f4f8fd' },
-  hello: { backgroundColor: '#9fc3e2' },
-  helloName: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 8 },
-  helloTitle: { fontSize: 35, lineHeight: 42, letterSpacing: -0.5, textShadowColor: 'rgba(12, 22, 54, 0.45)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 8 },
-  helloFoot: { position: 'absolute', left: 32, right: 32, alignItems: 'center' },
-  helloText: { color: COLORS.navy, fontSize: 18, lineHeight: 25, fontWeight: '700', textAlign: 'center' },
-  bar: { width: '100%', maxWidth: 320, height: 10, borderRadius: 5, overflow: 'hidden', backgroundColor: 'rgba(23, 29, 54, 0.35)' },
-  barDone: { height: 10, borderRadius: 5, backgroundColor: COLORS.yellow },
 });

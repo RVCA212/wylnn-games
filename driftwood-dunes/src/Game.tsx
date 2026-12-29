@@ -4,10 +4,11 @@ import { Canvas, useCanvasRef, type CanvasRef } from 'react-native-webgpu';
 import { haptics, onPause, readAsset, storage, useGameLoop, useSafeAreaInsets, type Insets } from '@wylnn/sdk';
 import landFile from '../assets/course/land.glb';
 import { readLand, type Land } from './course/land';
-import { newShowing, showPlay, showScene, type Bar } from './render/show';
+import type { Outfit } from './golfer/outfit';
+import { newShowing, showMirror, showPlay, showScene, type Bar } from './render/show';
 import { createStage, type Stage } from './render/stage';
 import { distance, headingTo, type Spot } from './sim/aim';
-import { circleView, direct, headingOf, newDirector, onScreen, pick, type Angle, type Band, type View as CameraView } from './sim/camera';
+import { circleView, direct, headingOf, newDirector, newMirror, onScreen, pick, type Angle, type Band, type View as CameraView } from './sim/camera';
 import { askCaddie, goOn, newPlay, setCurve, setTarget, setType, skipIntro, step, stepClub, stopSwing, takeRelief, tap, typesHere, type Play } from './sim/play';
 import { newRound, type Round } from './sim/round';
 import { ROUND_KEY, SAVE_KEY, readRound, readSave, recordRound, setupFor, type Save, type Settings } from './sim/save';
@@ -17,6 +18,7 @@ import { Hud } from './ui/Hud';
 import { buildHud, type HudModel } from './ui/hudModel';
 import { How, NoCourse, NoPicture, Pause, Setup, Title } from './ui/Menu';
 import { INK } from './ui/theme';
+import { Wardrobe } from './ui/Wardrobe';
 
 /** Pixels for each point of the screen, to each side. A phone that is too slow for the most gets fewer, step by step. */
 const MOST_PIXELS = 2;
@@ -32,6 +34,10 @@ const DRAG_START = 7;
 /** How far a drag across the picture turns the aim, in radians a point, and how much it stretches the shot. */
 const TURN = 0.0016;
 const STRETCH = 0.0032;
+/** How far a drag turns the golfer who is trying clothes on, in radians a point. */
+const SPIN = 0.011;
+/** The height of the words between the golfer and the panel then, in points. */
+const HINT = 26;
 
 /** Seconds, on a clock that only goes forward. */
 const clockNow: () => number = typeof performance !== 'undefined' && typeof performance.now === 'function' ? () => performance.now() / 1000 : () => Date.now() / 1000;
@@ -44,7 +50,7 @@ async function openStage(canvas: CanvasRef, land: Land, progress: (done: number)
 }
 
 type Screen = 'loading' | 'no3d' | 'title' | 'play';
-type Sheet = null | 'setup' | 'pause' | 'how';
+type Sheet = null | 'setup' | 'pause' | 'how' | 'outfit';
 
 interface CourseProps {
   land: Land;
@@ -92,6 +98,10 @@ function Course({ land, save, stored, width, height, insets }: CourseProps) {
     drag: { startX: 0, startY: 0, lastX: 0, lastY: 0, moved: false, markX: 0, markY: 0 },
     /** Whether a page lies over the round, which then stands still. */
     covered: false,
+    /** While the player picks clothes: the camera, for how long the page has been open, and how high its panel is. */
+    mirror: null as ReturnType<typeof newMirror> | null,
+    mirrorTime: 0,
+    mirrorPanel: 0,
     /** Asked for once the first lesson has been read. */
     after: null as (() => void) | null,
   });
@@ -116,6 +126,7 @@ function Course({ land, save, stored, width, height, insets }: CourseProps) {
     });
     opening.then((opened) => {
       if (closed) return;
+      opened?.golfer.wear(save.outfit);
       stage.current = opened;
       setScreen(opened ? 'title' : 'no3d');
     });
@@ -124,7 +135,7 @@ function Course({ land, save, stored, width, height, insets }: CourseProps) {
       stage.current = null;
       opening.then((opened) => opened?.dispose());
     };
-  }, [canvas, land]);
+  }, [canvas, land, save]);
 
   useEffect(() => {
     if (width > 0) stage.current?.resize(width, height, held.current.pixels);
@@ -176,6 +187,11 @@ function Course({ land, save, stored, width, height, insets }: CourseProps) {
       }
     }
     const play = now.play;
+    if (now.mirror) {
+      now.mirrorTime += dt;
+      showMirror(picture, land, now.mirror, { top: (insets.top + 12) / height, bottom: (now.mirrorPanel + HINT) / height }, now.mirrorTime, dt, now.view);
+      return;
+    }
     if (screen !== 'play' || !play) {
       // Behind the title the camera goes slowly round a green by the sea.
       now.time += dt;
@@ -286,6 +302,30 @@ function Course({ land, save, stored, width, height, insets }: CourseProps) {
     [keep, settings],
   );
 
+  const openOutfit = useCallback(() => {
+    haptics.selection();
+    held.current.mirror = newMirror();
+    held.current.mirrorTime = 0;
+    setSheet('outfit');
+  }, []);
+
+  const closeOutfit = useCallback(() => {
+    haptics.selection();
+    held.current.mirror = null;
+    setSheet(null);
+  }, []);
+
+  const wear = useCallback(
+    (next: Partial<Outfit>) => {
+      Object.assign(save.outfit, next);
+      stage.current?.golfer.wear(save.outfit);
+      haptics.selection();
+      keep();
+      setVersion((current) => current + 1);
+    },
+    [keep, save],
+  );
+
   // ---- The player's hands.
 
   /**
@@ -356,6 +396,11 @@ function Course({ land, save, stored, width, height, insets }: CourseProps) {
       const play = now.play;
       const finger = event.nativeEvent;
       const drag = now.drag;
+      if (now.mirror) {
+        if (kind !== 'grant') now.mirror.turn -= (finger.pageX - drag.lastX) * SPIN;
+        drag.lastX = finger.pageX;
+        return;
+      }
       if (!play) return;
       const aspect = width / height;
       if (kind === 'grant') {
@@ -410,7 +455,7 @@ function Course({ land, save, stored, width, height, insets }: CourseProps) {
       <View
         testID="course"
         style={StyleSheet.absoluteFill}
-        onStartShouldSetResponder={() => screen === 'play' && sheet === null}
+        onStartShouldSetResponder={() => (screen === 'play' && sheet === null) || sheet === 'outfit'}
         onResponderTerminationRequest={() => false}
         onResponderGrant={(event) => touch(event, 'grant')}
         onResponderMove={(event) => touch(event, 'move')}
@@ -436,6 +481,7 @@ function Course({ land, save, stored, width, height, insets }: CourseProps) {
             haptics.selection();
             setSheet('setup');
           }}
+          onOutfit={openOutfit}
           onHow={() => {
             haptics.selection();
             setSheet('how');
@@ -444,6 +490,20 @@ function Course({ land, save, stored, width, height, insets }: CourseProps) {
       ) : null}
       {screen === 'no3d' ? <NoPicture /> : null}
       {sheet === 'setup' ? <Setup insets={insets} settings={settings} onChange={change} onStart={startNew} onBack={() => setSheet(null)} /> : null}
+      {sheet === 'outfit' ? (
+        <Wardrobe
+          insets={insets}
+          outfit={save.outfit}
+          onWear={wear}
+          onPart={(part) => {
+            if (held.current.mirror) held.current.mirror.part = part;
+          }}
+          onHigh={(high) => {
+            held.current.mirrorPanel = high;
+          }}
+          onDone={closeOutfit}
+        />
+      ) : null}
       {sheet === 'pause' && play ? (
         <Pause
           insets={insets}

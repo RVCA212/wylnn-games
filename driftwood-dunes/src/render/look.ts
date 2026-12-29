@@ -4,12 +4,13 @@
  *
  * The materials do this arithmetic themselves, down to the colour that goes to the screen. That is one pass
  * over the picture, without the extra buffers three.js needs for its own lights, and a phone feels the
- * difference. The weather changes the numbers, not the materials.
+ * difference. The weather changes the numbers, not the materials. Only the golfer casts a shadow that is drawn
+ * anew for every picture; those of trees and hills are in a picture made ahead of time.
  *
  * Directions are those of the game: x east, y up, z south.
  */
 import * as THREE from 'three/webgpu';
-import { Fn, cameraPosition, clamp, dot, exp, float, fract, max, mix, normalize, positionWorld, pow, screenCoordinate, sin, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, cameraPosition, clamp, dot, exp, float, fract, max, mix, normalize, positionWorld, pow, screenCoordinate, shadow, sin, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { SUN } from '../course/sun';
 import type { Weather } from '../sim/weather';
 
@@ -62,6 +63,47 @@ export const air = {
   /** How much of the haze there is for this camera: from high up the air is thin. */
   thin: uniform(1),
 };
+
+/** This many metres round the golfer, seen from the sun, get a sharp shadow: enough for a club at full stretch. */
+const SHADOW_REACH = 2.6;
+/** Where the middle of the golfer is. */
+const focus = uniform(new THREE.Vector3());
+
+/** It lights nothing by itself: the materials do that. It is here for the shadow of the golfer. */
+export const sun = new THREE.DirectionalLight('#ffffff', 1);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.bias = -0.0006;
+sun.shadow.radius = 2;
+Object.assign(sun.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 24 });
+
+/** One node for all materials, because each node would draw a shadow map of its own. */
+const sharp: Formula = shadow(sun);
+
+const toSun = new THREE.Vector3(SUN.x, SUN.y, SUN.z);
+const right = new THREE.Vector3(0, 1, 0).cross(toSun).normalize();
+const over = new THREE.Vector3().copy(toSun).cross(right);
+
+/** Moves the sharp shadow to the golfer. It moves in whole pixels, so that its edges do not crawl. */
+export function aimSun(x: number, y: number, z: number): void {
+  focus.value.set(x, y, z);
+  const pixel = (SHADOW_REACH * 2) / sun.shadow.mapSize.x;
+  const u = focus.value.dot(right);
+  const v = focus.value.dot(over);
+  const place = sun.target.position.copy(focus.value);
+  place.addScaledVector(right, Math.round(u / pixel) * pixel - u).addScaledVector(over, Math.round(v / pixel) * pixel - v);
+  sun.position.copy(place).addScaledVector(toSun, 8);
+  sun.target.updateMatrixWorld();
+  sun.updateMatrixWorld();
+}
+
+/** 1 in the sun, 0 in the shadow of the golfer. Under clouds the shadow is faint. */
+export const golferShade: Formula = Fn(() => {
+  const away = positionWorld.sub(focus);
+  // Seen from the sun, the shadow is where the golfer is.
+  const beside = away.sub(sunWay.mul(dot(away, sunWay))).length();
+  return mix(float(1), sharp, float(1).sub(smoothstep(SHADOW_REACH * 0.85, SHADOW_REACH * 0.98, beside)).mul(air.state.x));
+});
 
 /** Sets the light for a kind of weather, and the wind for everything that moves in it. */
 export function setWeather(id: Weather['id'], wet: number, windX: number, windZ: number): void {

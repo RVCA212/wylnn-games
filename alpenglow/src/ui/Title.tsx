@@ -27,6 +27,24 @@ export function RunSign({ run, size = 30 }: { run: RunPlan; size?: number }) {
   );
 }
 
+/** The time of the day on a run, how long it is, and how hard. */
+export const factsOf = (run: RunPlan): string => `${HOURS[run.mood] ?? ''} · ${points(run.long)} m · ${GRADES[run.grade].name}`;
+
+/** The name of the game. It stands at the same place while the game loads. */
+export function Name({ insets }: { insets: Insets }) {
+  return (
+    <View style={[styles.head, { top: insets.top + 6, left: insets.left + 18 }]} pointerEvents="none">
+      <View style={styles.name}>
+        <Icon name="peaks" size={40} color={COLORS.yellow} />
+        <Text style={[LOUD, styles.title]} accessibilityRole="header">
+          ALPENGLOW
+        </Text>
+      </View>
+      <Text style={styles.motto}>Carve, fly, flip. One day in the Alps.</Text>
+    </View>
+  );
+}
+
 /** How many diamonds the player has. */
 export function Purse({ profile }: { profile: Profile }) {
   const has = diamondsOf(profile);
@@ -68,15 +86,7 @@ export const Title = memo(function Title({ insets, profile, run, ready, onRun, o
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Image source={fade} style={[styles.shadeTop, { height: insets.top + 150 }]} resizeMode="stretch" fadeDuration={0} />
       <Image source={fade} style={styles.shadeLow} resizeMode="stretch" fadeDuration={0} />
-      <View style={[styles.head, { top: insets.top + 6, left: insets.left + 18 }]} pointerEvents="none">
-        <View style={styles.name}>
-          <Icon name="peaks" size={40} color={COLORS.yellow} />
-          <Text style={[LOUD, styles.title]} accessibilityRole="header">
-            ALPENGLOW
-          </Text>
-        </View>
-        <Text style={styles.motto}>Carve, fly, flip. One day in the Alps.</Text>
-      </View>
+      <Name insets={insets} />
 
       <View style={[styles.foot, { paddingBottom: Math.max(insets.bottom, 12) + 8, paddingLeft: insets.left + 14, paddingRight: insets.right + 14 }]} pointerEvents="box-none" onLayout={(event) => onCover(event.nativeEvent.layout.height)}>
         <View style={styles.tools} pointerEvents="box-none">
@@ -99,7 +109,7 @@ export const Title = memo(function Title({ insets, profile, run, ready, onRun, o
                 </Text>
               </View>
               <Text style={styles.facts} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                {`${HOURS[run.mood] ?? ''} · ${points(run.long)} m · ${GRADES[run.grade].name}`}
+                {factsOf(run)}
               </Text>
             </View>
             <RoundButton icon="right" label="Next run" testID="run-next" size={44} style={styles.arrow} disabled={place === RUNS.length - 1} onPress={() => onRun(1)} />

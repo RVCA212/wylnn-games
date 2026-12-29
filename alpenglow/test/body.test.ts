@@ -22,7 +22,7 @@ describe('the rider', () => {
     for (const stance of [1, -1] as const) {
       const session = dropped('ridge-line', { stance });
       let worst = 0;
-      const tricks = both(aim, ({ rider }) => (rider.flight?.kicker === undefined ? {} : rider.flight.kicker % 3 === 0 ? { flip: rider.flight.left > 0.7, slideX: 1 } : {}), flips(1), spins(1));
+      const tricks = both(aim, ({ rider }) => (rider.flight?.kicker === undefined ? {} : rider.flight.kicker % 3 === 0 ? { hold: rider.flight.left > 0.7, slideX: 1 } : flips(1)({ rider } as Session)), spins(1));
       look(session, tricks, 24, () => {
         const { places } = session.body;
         if (session.rider.mode === 'gate') return;
@@ -55,7 +55,7 @@ describe('the rider', () => {
     for (const id of ['spruce-alley', 'glacier-mile']) {
       const session = dropped(id);
       let lowest = Infinity;
-      look(session, both(aim, ({ rider }) => ({ flip: rider.flight === null && rider.y % 200 > 120 })), 30, () => {
+      look(session, both(aim, ({ rider }) => ({ hold: rider.flight === null && rider.y % 200 > 120 })), 30, () => {
         if (session.rider.mode !== 'ride') return;
         session.body.places.forEach(({ x, y, z }, i) => {
           // The boots are strapped to a board that stands on its edge, and that one cuts into the snow.
@@ -103,7 +103,7 @@ describe('the rider', () => {
     const session = dropped('first-chair');
     const kicker = session.place.ground.kickers.find(({ big }) => big === 2)!;
     put(session, kicker.y - 40, 0, 22);
-    play(session, both(aim, ({ rider }) => ({ flip: rider.flight !== null && rider.flight.left < 1.62 })), ({ rider }) => rider.mode === 'fall');
+    play(session, both(aim, ({ rider }) => ({ hold: rider.flight !== null && rider.flight.left < 1.62, slideY: -1 })), ({ rider }) => rider.mode === 'fall');
     let [deepest, jolt] = [0, 0];
     let before = session.body.places.map((place) => ({ ...place }));
     look(session, nobody, 3.5, () => {

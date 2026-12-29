@@ -10,7 +10,7 @@ function lesson(state: Coach, session: Session, thumbs: Thumbs): string[] {
   const said: string[] = [];
   let last = '';
   for (let time = 0; time < 120 && session.phase !== 'done'; time += FRAME) {
-    const input: Input = { steer: 0, flip: false, slideX: 0, slideY: 0, ...thumbs(session) };
+    const input: Input = { steer: 0, hold: false, slideX: 0, slideY: 0, ...thumbs(session) };
     stepSession(session, input, FRAME);
     session.cues.length = 0;
     coach(state, session, input, FRAME);
@@ -26,25 +26,36 @@ describe('the coach', () => {
     const state = createCoach([]);
     const said = lesson(state, dropped('first-chair'), both(aim, flips(1)));
     expect(said[0]).toBe('steer');
-    expect(said).toContain('flip');
+    expect(said).toContain('hold');
+    // This one flips on the first jump, without a word about it.
+    expect(said).not.toContain('throw');
     expect(said).toContain('release');
     // Who rides through the gates anyway does not have to be told.
     expect(said).not.toContain('gates');
-    for (const known of ['steer', 'gates', 'flip', 'release']) expect(state.known).toContain(known);
+    for (const known of ['steer', 'gates', 'hold', 'throw', 'release']) expect(state.known).toContain(known);
     expect(state.learned).toBe(true);
     // The next ride has other lessons.
     const next = lesson(createCoach([...state.known]), dropped('first-chair'), both(aim, flips(1)));
-    for (const old of ['steer', 'gates', 'flip', 'release']) expect(next).not.toContain(old);
+    for (const old of ['steer', 'gates', 'hold', 'throw', 'release']) expect(next).not.toContain(old);
     expect(next).toContain('spin');
     expect(next).toContain('tuck');
   });
 
   it('goes on telling one who does nothing, and says nothing to one who knows it all', () => {
     const said = lesson(createCoach([]), dropped('first-chair'), nobody);
-    expect(said.filter((word) => word === 'flip').length).toBeGreaterThan(1);
+    expect(said.filter((word) => word === 'hold').length).toBeGreaterThan(1);
     const past = lesson(createCoach(['steer']), dropped('first-chair'), ({ time }) => ({ steer: time < 9 ? -0.5 : 0 }));
     expect(past[0]).toBe('gates');
     expect(lesson(createCoach(LESSONS), dropped('first-chair'), aim)).toEqual([]);
+  });
+
+  it('begins with the button alone, and comes to the slide for a flip when the board was in the hand', () => {
+    const state = createCoach(['steer', 'gates']);
+    const said = lesson(state, dropped('first-chair'), both(aim, ({ rider }) => ({ hold: rider.flight !== null })));
+    expect(said[0]).toBe('hold');
+    expect(said.indexOf('throw')).toBeGreaterThan(0);
+    expect(said.slice(said.indexOf('throw'))).not.toContain('hold');
+    expect([...state.known]).not.toContain('throw');
   });
 
   it('says "let go" early enough: whoever then does so, even slowly, lands every flip perfectly', () => {
@@ -59,14 +70,14 @@ describe('the coach', () => {
         else if (flight.kicker >= 0 && flight.way === 0 && flight.left > 1.2) down = true;
         if (state.advice?.lesson === 'release' && told < 0) told = time;
         if (told >= 0 && time - told >= reaction) down = false;
-        const input: Input = { steer: 0, slideX: 0, slideY: 0, ...aim(session), flip: down };
+        const input: Input = { steer: 0, slideX: 0, ...aim(session), hold: down, slideY: -1 };
         stepSession(session, input, FRAME);
         coach(state, session, input, FRAME);
         // It is told again on every jump.
         state.known.delete('release');
         time += FRAME;
       }
-      expect(session.tally.tricks.map(({ name }) => name)).toEqual(Array(4).fill('Backflip'));
+      expect(session.tally.tricks.map(({ name }) => name)).toEqual(Array(4).fill('Backflip Indy'));
       expect(session.tally.perfects).toBe(4);
     }
   });
@@ -77,7 +88,7 @@ describe('the display', () => {
     const session = dropped('first-chair');
     const keys = new Map<string, string>();
     for (let time = 0; time < 70 && session.phase !== 'done'; time += FRAME) {
-      stepSession(session, { steer: 0, flip: false, slideX: 0, slideY: 0, ...both(aim, flips(1))(session) }, FRAME);
+      stepSession(session, { steer: 0, hold: false, slideX: 0, slideY: 0, ...both(aim, flips(1))(session) }, FRAME);
       const { key, ...model } = hudOf(session, null);
       const shown = JSON.stringify(model);
       expect(keys.get(key) ?? shown).toBe(shown);

@@ -1,6 +1,6 @@
 /**
  * The snow that the board throws up: clouds of powder and single grains. How much there is follows from how the
- * board stands on the snow, so a replay has the same spray as the ride.
+ * board stands on the snow, so the same ride always has the same spray.
  */
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, clamp, cross, dot, float, max, mix, normalize, positionGeometry, smoothstep, step, texture, varying, vec2, vec3 } from 'three/tsl';

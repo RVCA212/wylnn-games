@@ -8,13 +8,14 @@
 import { clamp, wrapAngle, clamp01, mix } from '../math/numbers';
 import { groundAt, type Ground, type PlacedKicker, type Spot } from '../world/ground';
 import { ROCK, TREE, type Place } from '../world/place';
+import type { Grade } from '../world/runs';
 
 /** What the thumbs do. */
 export interface Input {
   /** The dial: -1 is full left, 1 full right, 0 when nobody holds it. */
   steer: number;
   /** The button is down, and how far the thumb has slid from where it came down: 1 is a thumb's width, to the right and up. */
-  flip: boolean;
+  hold: boolean;
   slideX: number;
   slideY: number;
 }
@@ -34,16 +35,28 @@ export interface Flight {
   y: number;
   /** The jump it began on: its place in the list of the run, or -1. */
   kicker: number;
-  /** Head over heels in radians: above 0 the nose goes up, a backflip. */
-  flip: number;
-  flipRate: number;
   /** Round the upright body in radians, to the right. */
   spin: number;
   spinRate: number;
+  /**
+   * A throw turns the whole body round one axis, as real riders do: how far, in radians, and how fast. After every whole
+   * turn the rider is upright again. `axis` is the way that it points: 0 is a spin to the right, a quarter turn a backflip,
+   * minus a quarter turn a front flip, half a turn a spin to the left, and between them are the corks.
+   */
+  over: number;
+  rate: number;
+  axis: number;
+  /** The rider is upright, and only spins. */
+  flat: boolean;
+  /** The part of the throws that went head over heels, in radians: above 0 the nose goes up, a backflip. */
+  flip: number;
+  flipRate: number;
   /** -1 for a front flip, 1 for a backflip, 0 before one has begun. */
   way: number;
   /** The throw at the start of a flip, 1 to 0. */
   arch: number;
+  /** The thumb has slid up or down for a flip, and holds the button since then. */
+  thrown: boolean;
   grab: string;
   held: number;
   grabTime: number;
@@ -112,13 +125,15 @@ const FASTEST = 40;
 const ASKEW = 0.55;
 /** A flight that would end beside the piste is carried back over it, at most by this many metres a second for each second. */
 const CARRY = 3.4;
-/** How fast a flip turns while the button is down, and at most once it is let go. */
+/** How fast the rider turns while the thumbs hold: a flip, a spin with the dial at its end, and both at once. */
 export const FLIP_RATE = 6.2;
-const OPEN_RATE = 4.0;
 export const SPIN_RATE = 5.7;
+const CORK_RATE = 7.6;
+/** How far the axis of a cork leans away from upright, in radians, with the dial at its end and with only a little of it. */
+const CORK: readonly [number, number] = [0.84, 1.26];
 const FULL = Math.PI * 2;
-/** A flip is let go in time when no more than this is still to go, in radians. */
-const SIGHT = 2.3;
+/** How much the rider helps themself to land, by how hard the run is. */
+const HELP: Record<Grade, number> = { blue: 0.4, red: 0.2, black: 0 };
 
 export function createRider(ground: Ground, stance: 1 | -1): Rider {
   const spot: Spot = { z: 0, gx: 0, gy: 0 };
@@ -173,7 +188,7 @@ function leave(rider: Rider, ground: Ground, pop: number, events: Events, popped
   rider.mode = 'air';
   rider.push = popped ? 1 : 0.4;
   rider.flight = {
-    time: 0, left: 1, asked: 0, top: 0, x: rider.x, y: rider.y, kicker, flip: 0, flipRate: 0, spin: 0, spinRate: 0, way: 0, arch: 0, grab: '', held: 0, grabTime: 0, neat: true, flipping: false, twisting: false, backwards: rider.backwards,
+    time: 0, left: 1, asked: 0, top: 0, x: rider.x, y: rider.y, kicker, spin: 0, spinRate: 0, over: 0, rate: 0, axis: 0, flat: true, flip: 0, flipRate: 0, way: 0, arch: 0, thrown: false, grab: '', held: 0, grabTime: 0, neat: true, flipping: false, twisting: false, backwards: rider.backwards,
   };
   rider.flight.left = timeLeft(rider, ground);
   if (kicker >= 0) {
@@ -260,8 +275,8 @@ function ride(rider: Rider, { ground }: Place, input: Input, dt: number, events:
 
   // ---- The button on the snow: down to go faster, up to jump.
   const wasDown = rider.press > 0;
-  if (input.flip) rider.press += dt;
-  rider.tuck += ((input.flip ? 1 : 0) - rider.tuck) * (1 - Math.exp(-dt * (input.flip ? 11 : 7)));
+  if (input.hold) rider.press += dt;
+  rider.tuck += ((input.hold ? 1 : 0) - rider.tuck) * (1 - Math.exp(-dt * (input.hold ? 11 : 7)));
 
   // ---- How fast.
   const fx = Math.sin(rider.heading);
@@ -281,7 +296,7 @@ function ride(rider: Rider, { ground }: Place, input: Input, dt: number, events:
   rider.gy = spot.gy;
 
   // ---- And there it goes.
-  if (!input.flip && wasDown) {
+  if (!input.hold && wasDown) {
     const charge = clamp01(rider.press / 0.55);
     const tap = rider.press > 0.03;
     rider.press = 0;
@@ -298,7 +313,7 @@ function ride(rider: Rider, { ground }: Place, input: Input, dt: number, events:
     const onJump = under >= 0;
     // A held button lets go by itself on the lip: the jump and the first turn of the flip are one move.
     const charge = clamp01(rider.press / 0.55);
-    const pop = onJump ? (input.flip ? 0.7 + 1.0 * charge : 0.35) : input.flip ? 0.9 : 0;
+    const pop = onJump ? (input.hold ? 0.7 + 1.0 * charge : 0.35) : input.hold ? 0.9 : 0;
     rider.x = x;
     rider.y = y;
     rider.z += rider.vz * dt;
@@ -310,19 +325,109 @@ function ride(rider: Rider, { ground }: Place, input: Input, dt: number, events:
   rider.z = next.z;
 }
 
-const GRABS: readonly (readonly [string, string])[] = [
-  // Which grab a slide to the side or down gives, and which one while the thumb is on the other side.
-  ['Indy', 'Melon'],
-  ['Stalefish', 'Method'],
-];
+/** A slide of the thumb up or down throws the body into a flip from here on, and one to a side takes another grab. */
+export const THROW = 0.5;
+const ASIDE = 0.55;
+/** A shorter flight has no time for a hand on the board, in seconds. */
+const GRAB_TIME = 0.6;
+/** The grab of a thumb that does not slide aside: between the feet, where the hand is anyway. */
+export const PLAIN = 'Indy';
+/** The grabs to the side of the heels and to the side of the toes: in a front flip, without a flip, and in a backflip. */
+const GRABS: readonly (readonly [string, string])[] = [['Mute', 'Nose'], ['Method', 'Tail'], ['Melon', 'Stalefish']];
 
-/** The hand that the thumb asks for, as the name of a grab. */
-export function grabFor({ slideX, slideY }: Input, stance: number): string {
-  const x = slideX * stance;
-  if (Math.abs(slideX) < 0.55 && slideY > -0.55) return '';
-  if (slideY < -0.55) return Math.abs(slideX) < 0.4 ? 'Tail' : x > 0 ? GRABS[1]![0] : GRABS[1]![1];
-  if (slideY > 0.75) return x > 0 ? 'Nose' : 'Mute';
-  return x > 0 ? GRABS[0]![0] : GRABS[0]![1];
+/** The grab that the thumb asks for. */
+function grabFor(slideX: number, way: number, stance: number): string {
+  if (Math.abs(slideX) < ASIDE) return PLAIN;
+  return GRABS[way + 1]![slideX * stance > 0 ? 1 : 0]!;
+}
+
+/** Turns the rider in the air. `throws`: the thumb holds a flip. `twist` is the dial. */
+function turn(flight: Flight, throws: boolean, twist: number, front: boolean, help: number, dt: number): void {
+  const { left } = flight;
+  const hard = clamp01((Math.abs(twist) - 0.42) / 0.45);
+  flight.arch *= Math.exp(-dt * 3.4);
+  if (throws && flight.flat && left > 0.32) {
+    if (flight.way === 0) {
+      flight.way = front ? -1 : 1;
+      flight.arch = flight.way;
+    }
+    // The spin goes over into the throw.
+    flight.flat = false;
+    flight.rate = Math.abs(flight.spinRate);
+    flight.axis = flight.rate < 0.5 ? (flight.way * Math.PI) / 2 : flight.spinRate > 0 ? 0 : Math.PI;
+  }
+  if (flight.flat) {
+    flight.flipping = false;
+    flight.rate = 0;
+    flight.flipRate *= Math.exp(-dt * 9);
+    spinOn(flight, twist, hard, help, dt);
+    return;
+  }
+  flight.twisting = false;
+  const done = Math.floor((flight.over + 0.4) / FULL) * FULL;
+  const behind = flight.over - done;
+  const ahead = FULL - behind;
+  const holds = throws || twist !== 0;
+  let rate = 0;
+  if (holds) {
+    // Nobody can push off from the air: the axis is easy to change while the rider is upright, and hardly at all when they are not.
+    const lean = !throws ? 0 : twist === 0 ? Math.PI / 2 : mix(CORK[1], CORK[0], hard);
+    const goal = Math.atan2(flight.way * Math.sin(lean), (twist < 0 ? -1 : 1) * Math.cos(lean));
+    const loose = (!throws && behind < 1.2 ? 4.5 : 1.6) / Math.max(0.18, 2 * Math.abs(Math.sin(behind / 2)));
+    flight.axis = wrapAngle(flight.axis + clamp(wrapAngle(goal - flight.axis), -loose * dt, loose * dt));
+    rate = !throws ? mix(3.1, SPIN_RATE, hard) : twist === 0 ? FLIP_RATE : mix(FLIP_RATE, CORK_RATE, hard);
+  } else {
+    // Let go: the body opens and turns on slowly. It finds the way onto the board when the snow comes into sight, not from everywhere.
+    if (flight.flipping && ahead > mix(1.3, 2.3, help) && behind > 0.45) flight.neat = false;
+    const open = mix(2.8, 4, help);
+    const time = Math.max(0.05, left - 0.1);
+    if (behind < 0.55 || (behind < mix(0.6, 1.6, help) && ahead / open > time + 0.12)) rate = clamp(-behind * 5, -4, 4);
+    else rate = Math.min(open, Math.max(ahead * 2.9, (help * ahead) / time));
+  }
+  flight.flipping = holds;
+  flight.rate += (rate - flight.rate) * (1 - Math.exp(-dt * (holds ? 11 : 9)));
+  const turns = Math.floor(flight.over / FULL);
+  flight.over += flight.rate * dt;
+  const [along, over] = [Math.cos(flight.axis), Math.sin(flight.axis)];
+  flight.flip += flight.rate * dt * (Math.asin(over) / (Math.PI / 2));
+  flight.flipRate = flight.rate * over;
+  flight.spinRate = flight.rate * along;
+  // Upright again: from here on it is a spin, or nothing.
+  const still = !holds && Math.abs(rate) < 0.05 && Math.abs(behind) < 0.03;
+  if (still) flight.over = done;
+  else if (!throws && twist !== 0 && (Math.abs(over) < 1e-6 || Math.floor(flight.over / FULL) > turns)) {
+    const whole = Math.max(0, Math.abs(over) < 1e-6 ? done : (turns + 1) * FULL);
+    flight.spin += Math.sign(along) * (flight.over - whole);
+    flight.over = whole;
+  } else return;
+  flight.flat = true;
+  if (flight.over === 0) flight.way = 0;
+}
+
+/** Round and round, upright. */
+function spinOn(flight: Flight, twist: number, hard: number, help: number, dt: number): void {
+  let spin = 0;
+  if (twist !== 0) spin = Math.sign(twist) * mix(3.1, SPIN_RATE, hard);
+  else {
+    // To the next half turn, on in the same way if it has got far enough, else back. From far away the rider only turns on slowly.
+    const half = Math.PI;
+    const way = Math.abs(flight.spinRate) > 0.4 ? Math.sign(flight.spinRate) : 0;
+    const at = flight.spin / half;
+    const time = Math.max(0.05, flight.left - 0.08);
+    const on = (way > 0 ? Math.ceil(at - 0.2) : Math.floor(at + 0.2)) * half;
+    const far = Math.abs(on - flight.spin);
+    if (way !== 0 && far > mix(0.8, 2.6, help)) {
+      spin = way * 2.6;
+      if (flight.twisting) flight.neat = false;
+    } else {
+      const off = (way !== 0 && (far < mix(0.8, 2.6, help) * 0.5 || far / 4.6 < time) ? on : Math.round(at) * half) - flight.spin;
+      if (flight.twisting && Math.abs(off) > mix(0.8, 1.25, help)) flight.neat = false;
+      spin = clamp(off * 5.5, -4.8, 4.8);
+    }
+  }
+  flight.twisting = twist !== 0;
+  flight.spinRate += (spin - flight.spinRate) * (1 - Math.exp(-dt * 8.5));
+  flight.spin += flight.spinRate * dt;
 }
 
 function fly(rider: Rider, place: Place, input: Input, dt: number, events: Events): void {
@@ -353,71 +458,22 @@ function fly(rider: Rider, place: Place, input: Input, dt: number, events: Event
   rider.press = 0;
   rider.tuck *= Math.exp(-dt * 6);
 
-  // ---- Head over heels.
-  const down = input.flip && flight.time > 0.03;
-  if (down && flight.way === 0 && left > 0.32) {
-    flight.way = input.slideY > 0.5 ? -1 : 1;
-    flight.arch = flight.way;
-  }
-  // The thumb can still change its mind right after the start.
-  if (down && flight.way === 1 && flight.flip < 0.7 && input.slideY > 0.5) flight.way = -1;
-  flight.arch *= Math.exp(-dt * 3.4);
-  const turns = flight.flip * flight.way;
-  let rate = 0;
-  let quick = 9;
-  if (down && flight.way !== 0) {
-    rate = FLIP_RATE;
-    quick = 11;
-  } else if (flight.way !== 0) {
-    // Let go: the body opens, and turns on only as far as it needs to land on the board.
-    const done = Math.floor((turns + 0.4) / FULL) * FULL;
-    const ahead = done + FULL - turns;
-    const behind = turns - done;
-    // The right moment to let go is when the snow comes into sight again.
-    if (flight.flipping && ahead > SIGHT && behind > 0.45) flight.neat = false;
-    const time = Math.max(0.05, left - 0.1);
-    if (behind > 0.55 && ahead / OPEN_RATE < time + 0.12) rate = clamp(Math.max(ahead * 2.9, ahead / time), 0, OPEN_RATE);
-    else if (behind < 1.6) rate = clamp(-behind * 5, -OPEN_RATE, OPEN_RATE);
-    else rate = OPEN_RATE;
-    if (Math.abs(rate) < 0.05 && Math.abs(behind) < 0.03) {
-      flight.flip = done * flight.way;
-      if (done === 0) flight.way = 0;
-    }
-  }
-  flight.flipping = down && flight.way !== 0;
-  flight.flipRate += (rate * flight.way - flight.flipRate) * (1 - Math.exp(-dt * quick));
-  flight.flip += flight.flipRate * dt;
-
-  // ---- Round and round.
+  // The thumb holds, and so does the hand. A slide up or down is a flip on top, until the thumb lets go.
+  const down = input.hold && flight.time > 0.03;
+  flight.thrown = down && (flight.thrown || Math.abs(input.slideY) > THROW);
   const twist = Math.abs(input.steer) > 0.42 && flight.time > 0.12 && (left > 0.3 || Math.abs(flight.spinRate) > 1) ? input.steer : 0;
-  let spin = 0;
-  if (twist !== 0) spin = Math.sign(twist) * mix(3.1, SPIN_RATE, clamp01((Math.abs(twist) - 0.42) / 0.45));
-  else {
-    // To the next half turn, on in the same way if it has got far enough, else back.
-    const half = Math.PI;
-    const way = Math.abs(flight.spinRate) > 0.4 ? Math.sign(flight.spinRate) : 0;
-    const at = flight.spin / half;
-    const time = Math.max(0.05, left - 0.08);
-    let goal = Math.round(at) * half;
-    if (way !== 0) {
-      const on = (way > 0 ? Math.ceil(at - 0.2) : Math.floor(at + 0.2)) * half;
-      if (Math.abs(on - flight.spin) / 4.6 < time) goal = on;
-    }
-    const off = goal - flight.spin;
-    if (flight.twisting && Math.abs(off) > 1.25) flight.neat = false;
-    spin = clamp(Math.abs(off) / time > 4.6 ? off / time : off * 5.5, -4.8, 4.8);
-  }
-  flight.twisting = twist !== 0;
-  flight.spinRate += (spin - flight.spinRate) * (1 - Math.exp(-dt * 8.5));
-  flight.spin += flight.spinRate * dt;
+  turn(flight, flight.thrown, twist, input.slideY > 0, HELP[ground.course.plan.grade], dt);
 
   // ---- A hand on the board.
-  const grab = down && left > 0.22 ? grabFor(input, rider.stance) : '';
-  if (grab && !flight.grab) {
-    flight.grab = grab;
-    flight.held = 0;
+  const holding = down && left > 0.22 && (flight.grab !== '' || flight.time + left > GRAB_TIME);
+  if (holding) {
+    // The thumb takes a moment to slide aside, and does not stay all the way out: then the grab stays what it is.
+    const grab = grabFor(input.slideX, flight.way, rider.stance);
+    if (flight.grab === '' || (flight.grab === PLAIN && grab !== PLAIN)) {
+      flight.grab = grab;
+      flight.held = 0;
+    }
   }
-  const holding = grab !== '' || (flight.grab !== '' && down && left > 0.22);
   flight.held = clamp01(flight.held + (holding ? dt / 0.16 : -dt / 0.2));
   if (flight.grab && flight.held >= 0.9 && holding) flight.grabTime += dt;
   if (!holding && flight.held === 0 && flight.grabTime < 0.08) flight.grab = '';
@@ -443,9 +499,12 @@ function land(rider: Rider, flight: Flight, input: Input, events: Events): void 
   rider.z = z;
   rider.gx = gx;
   rider.gy = gy;
-  const over = Math.abs(wrapAngle(flight.flip));
+  // What is left of a throw leans the body over and turns the board aside, by where its axis points.
+  const rest = wrapAngle(flight.over);
+  const over = Math.acos(clamp(1 - Math.sin(flight.axis) ** 2 * (1 - Math.cos(rest)), -1, 1));
   const halves = Math.round(flight.spin / Math.PI);
-  const askew = Math.abs(flight.spin - halves * Math.PI);
+  const aside = flight.spin - halves * Math.PI + rest * Math.cos(flight.axis);
+  const askew = Math.abs(aside);
   const big = flight.time > 0.55;
   let landing: Landing = 'perfect';
   if (!flight.neat || over > 0.16 || askew > 0.2) landing = 'clean';
@@ -455,7 +514,7 @@ function land(rider: Rider, flight: Flight, input: Input, events: Events): void 
   rider.since = 0;
   rider.turn = 0;
   rider.lean = 0;
-  rider.skid = clamp(wrapAngle(flight.spin - halves * Math.PI), -0.7, 0.7);
+  rider.skid = clamp(aside, -0.7, 0.7);
   rider.flight = null;
   if (Math.abs(halves) % 2 === 1) rider.backwards = !rider.backwards;
   if (landing === 'crash') {
@@ -464,8 +523,8 @@ function land(rider: Rider, flight: Flight, input: Input, events: Events): void 
     return;
   }
   rider.mode = 'ride';
-  rider.tip = wrapAngle(flight.flip);
-  rider.press = input.flip ? 0.001 : 0;
+  rider.tip = rest * Math.sin(flight.axis);
+  rider.press = input.hold ? 0.001 : 0;
   if (landing === 'shaky') {
     rider.speed *= 0.8;
     rider.wobble = 1;

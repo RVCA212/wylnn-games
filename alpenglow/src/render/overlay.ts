@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, abs, atan, attribute, clamp, float, max, min, mix, mod, smoothstep, step, uniform, uniformArray, uint, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Pads } from '../ui/pads';
 import type { Formula } from './look';
+import { clamp as limit } from '../math/numbers';
 
 /** What the button shows beside itself: how far the jump is loaded, and how far the flip has turned, in radians. */
 export interface Gauges {
@@ -25,6 +26,7 @@ export interface Overlay {
 const NAVY = vec3(0.17, 0.2, 0.27);
 const YELLOW = vec3(1, 0.93, 0.33);
 const INK = vec3(0.09, 0.11, 0.19);
+const ORANGE = vec3(0.95, 0.35, 0.1);
 
 export function createOverlay(): Overlay {
   /** For each control: its middle and its radius in points, and which one it is. */
@@ -55,7 +57,8 @@ export function createOverlay(): Overlay {
   const at: Formula = varying(corner.xy.mul(mine.z.add(12)));
   const radius: Formula = varying(mine.z);
   const now: Formula = varying(state.element(which));
-  const second: Formula = varying(corner.z);
+  /** 0 for the dial, 1 for the button. */
+  const second: Formula = step(0.5, varying(corner.z));
 
   const material = new THREE.MeshBasicNodeMaterial();
   material.vertexNode = Fn(() => {
@@ -102,41 +105,25 @@ export function createOverlay(): Overlay {
     dial = mix(dial, vec3(0.03, 0.04, 0.08), under);
     dial = mix(dial, knobColor, knob);
 
-    // ---- The button: an arrow that goes round, and turns with the flip, over the word FLIP in slanted letters.
+    // ---- The button: a small rider who turns with the flip, and whose hand goes to the board. The arrows are the two flips.
     const s = radius.div(44);
     const press = now.z;
-    const p = at.div(s);
-    const icon = p.sub(vec2(0, 11.5));
+    // They go a little with the thumb.
+    const p = at.div(s).sub(now.xy.mul(press).mul(5));
     const [c0, s0] = [turned.cos(), turned.sin()];
-    const spun = vec2(icon.x.mul(c0).add(icon.y.mul(s0)), icon.y.mul(c0).sub(icon.x.mul(s0)));
-    const round = atan(spun.y, spun.x);
-    // The arc is open at the lower left, and its arrow is at the upper left.
-    const open = step(-2.45, round).mul(step(round, 2.62));
-    const arc = abs(spun.length().sub(12.6)).sub(1.75);
-    const tipA = line(spun, -11.2, 6.4, -11.9, 13.2, 1.7);
-    const tipB = line(spun, -11.2, 6.4, -4.4, 6.0, 1.7);
-    const dash = line(spun, -4.6, -1.8, 4.6, 1.8, 1.75);
-    const drawn = max(max(fill(arc).mul(open), fill(min(tipA, tipB))), fill(dash));
-    const lean = (x: Formula, y: Formula): Formula => vec2(x.sub(y.mul(0.24)), y);
-    const letters = lean(p.x, p.y.add(18.2));
-    const bar = (ax: number, ay: number, bx: number, by: number): Formula => {
-      const middle = vec2((ax + bx) / 2, (ay + by) / 2);
-      const half = vec2(Math.abs(bx - ax) / 2, Math.abs(by - ay) / 2);
-      const q = abs(letters.sub(middle)).sub(half);
-      return max(q.x, q.y);
-    };
-    let word: Formula = bar(-17.2, -5.4, -14.1, 5.4);
-    for (const [ax, ay, bx, by] of [[-17.2, 2.7, -9.2, 5.4], [-17.2, -1.7, -10.4, 0.9], [-7.0, -5.4, -3.9, 5.4], [-7.0, -5.4, 0.2, -2.7], [2.2, -5.4, 5.3, 5.4], [8.0, -5.4, 11.1, 5.4]] as const) word = min(word, bar(ax, ay, bx, by));
-    // The bowl of the P.
-    const bowl = max(abs(vec2(max(letters.x.sub(12.2), 0), letters.y.sub(1.7)).length().sub(2.45)).sub(1.35), float(9.5).sub(letters.x));
-    const written = max(fill(word), fill(bowl));
-    const front = max(drawn, written);
-    const color = mix(NAVY, YELLOW, press.mul(0.94));
-    let button: Formula = mix(color, mix(vec3(1, 1, 1), INK, press.mul(0.95)), front);
-    // The thumb slides out for a grab: a dot shows where to.
-    const thumb = clamp(now.xy.length(), 0, 1);
-    const spot = fill(at.sub(now.xy.div(max(now.xy.length(), 0.01)).mul(radius.sub(7))).length().sub(3.6)).mul(smoothstep(0.25, 0.55, thumb)).mul(press);
-    button = mix(button, mix(INK, vec3(0.95, 0.35, 0.1), holding), spot);
+    const icon = vec2(p.x.mul(c0).add(p.y.mul(s0)), p.y.mul(c0).sub(p.x.mul(s0)));
+    const sides = vec2(abs(icon.x), icon.y);
+    let figure: Formula = min(line(sides, 0, -14, 11, -14, 2.1), line(sides, 11, -14, 15.5, -11.6, 1.8));
+    // Shins, thighs, back, head. The nose of the board is at the right.
+    for (const [ax, ay, bx, by, r] of [[-6, -11, -8.6, -4.6, 1.9], [-8.6, -4.6, -4.6, -0.6, 2.2], [7, -11, 7.4, -4, 1.9], [7.4, -4, -4.6, -0.6, 2.2], [-4.6, -0.6, 1.6, 7, 3], [4.6, 13.4, 4.7, 13.4, 4]] as const) figure = min(figure, line(icon, ax, ay, bx, by, r));
+    figure = min(figure, line(icon, 1.6, 7.2, mix(float(13), float(0.8), holding), mix(float(6), float(-11.5), holding), 1.7));
+    const drawn = fill(figure);
+    const upright = vec2(abs(at.x), abs(at.y));
+    const flips = fill(line(upright, 0, radius.mul(0.79), radius.mul(0.16), radius.mul(0.665), unit.mul(1.9)));
+    const chosen = smoothstep(0.3, 0.5, now.y.mul(at.y.sign())).mul(press);
+    const front = max(drawn, flips);
+    let button: Formula = mix(mix(NAVY, YELLOW, press.mul(0.94)), mix(vec3(1, 1, 1), INK, press.mul(0.95)), front);
+    button = mix(button, ORANGE, flips.mul(chosen));
 
     // The ring fills while the jump is loaded, from below to both sides.
     const filled = step(float(Math.PI).sub(abs(atan(at.x, at.y))), charge.mul(Math.PI)).mul(second).mul(step(0.01, charge));
@@ -171,11 +158,11 @@ export function createOverlay(): Overlay {
       held += ((pads.steering === null ? 0 : 1) - held) * 0.5;
       places[0]!.set(pads.dialX, pads.dialY, pads.dialRadius, 0);
       states[0]!.set(pads.knob, 0, held, shown);
-      places[1]!.set(pads.flipX, pads.flipY, pads.flipRadius * (1 - 0.05 * pressed), 1);
-      states[1]!.set(pads.slideX, pads.slideY, pressed, shown);
+      places[1]!.set(pads.buttonX, pads.buttonY, pads.buttonRadius * (1 - 0.05 * pressed), 1);
+      states[1]!.set(limit(pads.slideX, -1, 1), limit(pads.slideY, -1, 1), pressed, shown);
       charge.value = gauges.charge;
       turned.value = gauges.turned;
-      holding.value = gauges.grab ? 1 : 0;
+      holding.value += ((gauges.grab ? 1 : 0) - holding.value) * 0.4;
     },
   };
 }

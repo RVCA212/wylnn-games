@@ -49,7 +49,7 @@ describe('one way down', () => {
     expect(session.tally.tricks).toHaveLength(4);
     expect(session.tally.perfects).toBe(4);
     expect(cues.filter((cue) => cue === 'perfect')).toHaveLength(4);
-    expect(session.tally.best?.name).toBe('Backflip');
+    expect(session.tally.best?.name).toBe('Backflip Indy');
   });
 
   it('leaves the diamond of a jump dark that was ridden without a trick, or ridden past', () => {
@@ -68,7 +68,7 @@ describe('one way down', () => {
     put(session, kicker.y - 40, 0, 22);
     const { score } = session;
     // Held to the snow, the second turn is only half done.
-    const cues = play(session, both(aim, ({ rider }) => ({ flip: rider.flight !== null && rider.flight.left < 1.62 })), ({ tally }) => tally.falls > 0);
+    const cues = play(session, both(aim, ({ rider }) => ({ hold: rider.flight !== null && rider.flight.left < 1.62, slideY: -1 })), ({ tally }) => tally.falls > 0);
     expect(cues).toContain('fall');
     expect(session.chain).toBe(0);
     expect(session.score).toBe(score);
@@ -77,22 +77,16 @@ describe('one way down', () => {
     expect(session.tally.falls).toBe(1);
   });
 
-  it('keeps the best trick on film, from before the jump until after the landing', () => {
-    const session = dropped('ridge-line');
-    play(session, both(aim, flips(2)), done);
-    const tape = session.film.best!;
-    expect(tape.title).toBe(session.tally.best!.name);
-    expect(tape.points).toBe(session.tally.bestPoints);
-    expect(tape.poses[0]!.mode).not.toBe('air');
-    expect(tape.poses.at(-1)!.mode).not.toBe('air');
-    expect(tape.poses.some(({ mode }) => mode === 'air')).toBe(true);
-    expect(tape.poses.length).toBeLessThan(401);
-    expect(tape.poses.length * tape.beat).toBeGreaterThan(3);
-    // No holes in it.
-    for (let i = 1; i < tape.poses.length; i += 1) {
-      const [a, b] = [tape.poses[i - 1]!, tape.poses[i]!];
-      expect(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)).toBeLessThan(2.6);
-    }
+  it('pays a little for a hand on the board alone, and calls only a landing after a turn perfect', () => {
+    const session = dropped('first-chair');
+    play(session, both(aim, ({ rider }) => ({ hold: rider.flight !== null })), done);
+    expect(session.tally.tricks.map(({ name }) => name)).toEqual(Array(4).fill('Indy'));
+    expect(session.tally.falls).toBe(0);
+    expect(session.tally.perfects).toBe(0);
+    const turned = dropped('first-chair');
+    play(turned, both(aim, flips(1)), done);
+    expect(turned.tally.perfects).toBe(4);
+    expect(turned.score).toBeGreaterThan(session.score * 1.3);
   });
 
   it('is no longer and worth no less with slow motion', () => {

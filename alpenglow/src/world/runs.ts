@@ -317,6 +317,19 @@ export function courseOf(plan: RunPlan): Course {
   };
 }
 
+/** A run seen from the side, with the jumps that count: `x` along it and `y` down it, both from 0 to 1. */
+export function descentOf(plan: RunPlan, count = 40): { points: { x: number; y: number }[]; jumps: { x: number; y: number }[] } {
+  const { fall } = courseOf(plan);
+  const metre = 4;
+  const low = [0];
+  for (let at = 0; at < plan.long; at += metre) low.push(low.at(-1)! + Math.tan((fall(at) * Math.PI) / 180) * metre);
+  const place = (at: number): { x: number; y: number } => {
+    const i = Math.round(at / metre);
+    return { x: i / (low.length - 1), y: low[i]! / low.at(-1)! };
+  };
+  return { points: Array.from({ length: count }, (_, i) => place((plan.long * i) / (count - 1))), jumps: plan.jumps.filter(({ big }) => big).map(({ at }) => place(at)) };
+}
+
 /** The part of the world that a run fills: `HALF` metres to each side, from `BEFORE` metres above the start to `AFTER` metres below the finish. */
 export const HALF = 96;
 export const BEFORE = 48;

@@ -1,7 +1,7 @@
 {
   "id": "crosswords",
   "name": "Crosswords",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "runtime": 1,
   "entry": "./src/index.tsx",
   "orientation": "portrait",

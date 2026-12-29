@@ -37,11 +37,12 @@ export interface TitleProps {
   resume: Round | null;
   onResume: () => void;
   onNew: () => void;
+  onOutfit: () => void;
   onHow: () => void;
 }
 
 /** The first page: the name of the game over the course. */
-export function Title({ insets, width, loading, save, resume, onResume, onNew, onHow }: TitleProps) {
+export function Title({ insets, width, loading, save, resume, onResume, onNew, onOutfit, onHow }: TitleProps) {
   const best = save.bests[bestKey(save.settings.holes, save.settings.level)];
   const sum = resume ? totals(resume.cards) : null;
   // The name is as large as the screen is wide.
@@ -76,7 +77,14 @@ export function Title({ insets, width, loading, save, resume, onResume, onNew, o
             />
           ) : null}
           <Wide label="New round" testID="new-round" tone={resume ? undefined : 'go'} onPress={onNew} />
-          <Wide label="How to play" testID="how" onPress={onHow} />
+          <View style={styles.row}>
+            <View style={styles.grow}>
+              <Wide label="Outfit" testID="outfit" onPress={onOutfit} />
+            </View>
+            <View style={styles.grow}>
+              <Wide label="How to play" testID="how" onPress={onHow} />
+            </View>
+          </View>
           {best ? <Text style={styles.bestLine}>{`Best ${HOLES.find((one) => one.id === save.settings.holes)!.name.toLowerCase()}, ${LEVELS.find((one) => one.id === save.settings.level)!.name}: ${best.strokes} (${toPar(best.strokes, best.par)})`}</Text> : null}
         </View>
       )}

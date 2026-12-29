@@ -15,6 +15,8 @@ export interface TapProps {
   /** The finger has come up again where it came down. */
   onPress?: () => void;
   disabled?: boolean;
+  /** For one of a few choices: whether it is the one that counts. */
+  selected?: boolean;
   style?: StyleProp<ViewStyle>;
   pressedStyle?: StyleProp<ViewStyle>;
   children?: ReactNode;
@@ -24,7 +26,7 @@ export interface TapProps {
  * Something to tap. It listens to the touches on it directly, and not as a `Pressable`: the picture under
  * the panels takes the finger that aims, and while it does, React Native gives no other view a press.
  */
-export function Tap({ label, testID, onDown, onPress, disabled, style, pressedStyle, children }: TapProps) {
+export function Tap({ label, testID, onDown, onPress, disabled, selected, style, pressedStyle, children }: TapProps) {
   const [pressed, setPressed] = useState(false);
   const from = useRef<{ x: number; y: number } | null>(null);
   const begin = (event: GestureResponderEvent) => {
@@ -51,7 +53,7 @@ export function Tap({ label, testID, onDown, onPress, disabled, style, pressedSt
       accessible
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: disabled === true }}
+      accessibilityState={{ disabled: disabled === true, selected }}
       accessibilityActions={ACTIVATE}
       onAccessibilityAction={() => (disabled ? undefined : onPress?.())}
       hitSlop={6}
@@ -86,7 +88,7 @@ export function Choice<T extends string>({ options, value, onChange, testID, col
   return (
     <View style={styles.choice}>
       {options.map((option) => (
-        <Tap key={option.id} label={option.name} testID={`${testID}-${option.id}`} onPress={() => onChange(option.id)} style={[styles.option, { flexBasis: basis }, option.id === value && styles.optionOn]}>
+        <Tap key={option.id} label={option.name} testID={`${testID}-${option.id}`} onPress={() => onChange(option.id)} selected={option.id === value} style={[styles.option, { flexBasis: basis }, option.id === value && styles.optionOn]}>
           <Text style={[styles.optionLabel, option.id === value && styles.optionLabelOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
             {option.name}
           </Text>

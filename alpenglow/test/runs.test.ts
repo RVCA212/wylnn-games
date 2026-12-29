@@ -6,7 +6,7 @@ import { MOODS } from '../src/world/light';
 import { createGround, groundAt, heightAt, kickerAt, lineAt, type Spot } from '../src/world/ground';
 import { unpackNumbers } from '../src/world/pack';
 import { ROCK, TREE, packPlace, printOf, unpackPlace, type Notes } from '../src/world/place';
-import { AFTER, BEFORE, GATE_HALF, GRID, HALF, RUNS, RUN_OUT, courseOf } from '../src/world/runs';
+import { AFTER, BEFORE, GATE_HALF, GRID, HALF, RUNS, RUN_OUT, courseOf, descentOf } from '../src/world/runs';
 import { placeOf } from './support/ride';
 
 const each = RUNS.map((plan) => [plan.name, plan] as const);
@@ -28,6 +28,17 @@ describe('the plans of the runs', () => {
     expect(plan.jumps.filter(({ big }) => big)).toHaveLength(4);
     expect(goalsOf(plan)).toHaveLength(3);
     expect(MOODS.map(({ id }) => id)).toContain(plan.mood);
+  });
+
+  it.each(each)('%s can be drawn from the side, from the start to the finish', (_, plan) => {
+    const { points, jumps } = descentOf(plan);
+    expect(points[0]).toEqual({ x: 0, y: 0 });
+    expect(points.at(-1)).toEqual({ x: 1, y: 1 });
+    points.slice(1).forEach(({ x, y }, i) => {
+      expect(x).toBeGreaterThan(points[i]!.x);
+      expect(y).toBeGreaterThanOrEqual(points[i]!.y);
+    });
+    expect(jumps).toHaveLength(4);
   });
 
   it.each(each)('%s has its gates in order, on the piste and away from the jumps', (_, plan) => {

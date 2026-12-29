@@ -17,7 +17,7 @@ import right from '../../assets/ui/right.png';
 import sliders from '../../assets/ui/sliders.png';
 import star from '../../assets/ui/star.png';
 import thumb from '../../assets/ui/thumb.png';
-import { COLORS, LOUD } from './theme';
+import { COLORS, EVEN, LOUD } from './theme';
 
 const ICONS = { again, board, check, close, jacket, left, lock, menu, peaks, play, ranks, right, sliders, star, thumb };
 export type IconName = keyof typeof ICONS;
@@ -38,8 +38,8 @@ export function Slant({ color, height, children, style, pad = 8 }: { color: stri
   );
 }
 
-export type DiamondLook = 'full' | 'open' | 'dim' | 'white';
-const DIAMOND_COLORS: Record<DiamondLook, string> = { full: COLORS.yellow, open: 'transparent', dim: 'rgba(23, 29, 54, 0.6)', white: COLORS.white };
+export type DiamondLook = 'full' | 'open' | 'dim' | 'white' | 'way';
+const DIAMOND_COLORS: Record<DiamondLook, string> = { full: COLORS.yellow, open: 'transparent', dim: 'rgba(23, 29, 54, 0.6)', white: COLORS.white, way: COLORS.navy };
 
 /** The sign of a jump that is done, and of a goal that was reached. */
 export function Diamond({ look, size }: { look: DiamondLook; size: number }) {
@@ -53,8 +53,8 @@ export function Diamond({ look, size }: { look: DiamondLook; size: number }) {
           borderRadius: side * 0.2,
           transform: [{ rotate: '45deg' }],
           backgroundColor: DIAMOND_COLORS[look],
-          borderWidth: look === 'open' ? Math.max(1.5, size * 0.09) : look === 'dim' ? 1 : 0,
-          borderColor: COLORS.faint,
+          borderWidth: look === 'open' ? Math.max(1.5, size * 0.09) : look === 'dim' ? 1 : look === 'way' ? 2 : 0,
+          borderColor: look === 'way' ? COLORS.ice : COLORS.faint,
         }}
       />
     </View>
@@ -150,6 +150,18 @@ export function RideButton({ label, testID, onPress, icon, size = 40, style }: B
   );
 }
 
+/** A number with its name under it. */
+export function Fact({ name, value }: { name: string; value: string }) {
+  return (
+    <View style={styles.fact} accessible accessibilityLabel={`${name}: ${value}`}>
+      <Text style={[LOUD, EVEN, styles.factValue]} numberOfLines={1}>
+        {value}
+      </Text>
+      <Text style={styles.factName}>{name}</Text>
+    </View>
+  );
+}
+
 /** A line of small words over a list. */
 export function Heading({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
   return <Text style={[styles.heading, style]}>{children}</Text>;
@@ -166,5 +178,8 @@ const styles = StyleSheet.create({
   round: { alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.panel, borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.55)' },
   pressed: { opacity: 0.72, transform: [{ scale: 0.96 }] },
   off: { opacity: 0.35 },
+  fact: { alignItems: 'flex-start' },
+  factValue: { fontSize: 18, lineHeight: 23 },
+  factName: { color: COLORS.quiet, fontSize: 12, lineHeight: 16, fontWeight: '600' },
   heading: { color: COLORS.quiet, fontSize: 13, lineHeight: 18, fontWeight: '700', letterSpacing: 0.4 },
 });

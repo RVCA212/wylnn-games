@@ -4,7 +4,7 @@ import { trickOf } from '../src/sim/tricks';
 
 /** A flight with so many turns: flips above 0 are backflips, half turns above 0 go to the right. */
 const flight = (flips: number, halves: number, more: Partial<Flight> = {}): Flight => ({
-  time: 2.5, left: 0, asked: 0, top: 8, x: 0, y: 0, kicker: 0, flip: flips * Math.PI * 2, flipRate: 0, spin: halves * Math.PI, spinRate: 0, way: Math.sign(flips), arch: 0, grab: '', held: 0, grabTime: 0, neat: true, flipping: false, twisting: false, backwards: false, ...more,
+  time: 2.5, left: 0, asked: 0, top: 8, x: 0, y: 0, kicker: 0, spin: halves * Math.PI, spinRate: 0, over: Math.abs(flips) * Math.PI * 2, rate: 0, axis: 0, flat: true, flip: flips * Math.PI * 2, flipRate: 0, way: Math.sign(flips), arch: 0, thrown: false, grab: '', held: 0, grabTime: 0, neat: true, flipping: false, twisting: false, backwards: false, ...more,
 });
 const named = (...args: Parameters<typeof flight>): [string, number] => {
   const trick = trickOf(flight(...args), 1)!;
@@ -26,6 +26,13 @@ describe('tricks', () => {
     expect(named(2, 2)).toEqual(['Double Cork 1080', 1880]);
   });
 
+  it('are corks when the axis leans, also without a turn on top', () => {
+    const cork = (turns: number, share: number, way = 1): string => trickOf(flight(way, 0, { over: turns * Math.PI * 2, flip: way * share * turns * Math.PI * 2 }), 1)!.name;
+    expect([1, 2, 3, 4].map((turns) => cork(turns, 0.53))).toEqual(['Cork 360', 'Cork 720', 'Double Cork 1080', 'Double Cork 1440']);
+    expect(cork(4, 0.8)).toBe('Triple Cork 1440');
+    expect(cork(2, 0.53, -1)).toBe('Misty 720');
+  });
+
   it('turn frontside or backside by the foot in front', () => {
     expect(trickOf(flight(0, 2), -1)!.name).toBe('Frontside 360');
     expect(trickOf(flight(0, -2), -1)!.name).toBe('Backside 360');
@@ -39,7 +46,9 @@ describe('tricks', () => {
     expect(held(1)).toBe(250);
     expect(held(2)).toBe(400);
     expect(held(5)).toBe(400);
-    expect(named(1, 0, { grab: 'Indy', grabTime: 1 })).toEqual(['Backflip Indy', 750]);
+    // In a spin the hand is a choice. In a flip it is there anyway, and worth half.
+    expect(named(0, 2, { grab: 'Indy', grabTime: 1 })).toEqual(['Backside 360 Indy', 550]);
+    expect(named(1, 0, { grab: 'Indy', grabTime: 1 })).toEqual(['Backflip Indy', 630]);
   });
 
   it('have a short core for a quick look, and the rest beside it', () => {

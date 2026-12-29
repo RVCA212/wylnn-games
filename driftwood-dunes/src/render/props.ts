@@ -7,6 +7,8 @@ import { air, clock, develop, lit, paint, tone, type Formula } from './look';
 
 export interface BallLook {
   mesh: THREE.Mesh;
+  /** Where the ball is. The mesh itself never moves: the graphics chip puts it there. */
+  at: THREE.Vector3;
   move(x: number, y: number, z: number, shown: boolean): void;
 }
 
@@ -27,6 +29,7 @@ export function createBall(): BallLook {
   mesh.frustumCulled = false;
   return {
     mesh,
+    at: at.value,
     move(x, y, z, shown) {
       at.value.set(x, y, z);
       mesh.visible = shown;

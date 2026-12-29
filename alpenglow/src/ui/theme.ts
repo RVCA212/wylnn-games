@@ -11,6 +11,8 @@ export const COLORS = {
   red: '#e5432b',
   blue: '#2f78e0',
   black: '#14161d',
+  /** The sky of the first picture, for the moment before it is there. */
+  dusk: '#d893ad',
   /** Panels let a little of the mountain through. */
   panel: 'rgba(19, 25, 48, 0.9)',
   line: 'rgba(255, 255, 255, 0.16)',

@@ -81,7 +81,7 @@ const Jumps = memo(
 /** How long the name of a trick is there, in milliseconds. */
 const STAYS = 1500;
 const HIGH = 46;
-const TAGS: Record<Callout['tag'], string> = { '': '', Perfect: COLORS.yellow, Shaky: '#ffb46b', Fall: '#ff8a70' };
+export const TAGS: Record<Callout['tag'], string> = { '': '', Perfect: COLORS.yellow, Shaky: '#ffb46b', Fall: '#ff8a70' };
 
 /** Slanted capitals are about this wide, as a share of how high they are. */
 const LETTER = 0.7;
@@ -160,8 +160,8 @@ function Hint({ advice, swapped }: { advice: Advice; swapped: boolean }) {
   }, [nudge, shown]);
   const loud = advice.lesson === 'release';
   const left = (advice.about === 'dial') !== swapped;
-  // The thumb goes to and fro for the dial, and presses for the button.
-  const move = advice.about === 'dial' || advice.lesson === 'grab' ? { translateX: nudge.interpolate({ inputRange: [-1, 1], outputRange: [-8, 3] }) } : { scale: nudge.interpolate({ inputRange: [-1, 1], outputRange: [0.86, 1.08] }) };
+  // The thumb goes to and fro for the dial and for another grab, down for a flip, and presses for the button.
+  const move = advice.about === 'dial' || advice.lesson === 'aside' ? { translateX: nudge.interpolate({ inputRange: [-1, 1], outputRange: [-8, 3] }) } : advice.lesson === 'throw' ? { translateY: nudge.interpolate({ inputRange: [-1, 1], outputRange: [-5, 6] }) } : { scale: nudge.interpolate({ inputRange: [-1, 1], outputRange: [0.86, 1.08] }) };
   return (
     <Animated.View
       style={[styles.hint, advice.about !== '' && (left ? styles.hintLeft : styles.hintRight), loud && styles.hintLoud, { opacity: shown, transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }]}

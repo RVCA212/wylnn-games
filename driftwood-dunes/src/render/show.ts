@@ -2,11 +2,13 @@
  * Puts a round as it stands on the stage, once for every picture: the ball and its shadow, the golfer in
  * the swing, the flag, the marks for aiming, the line of the shot, the trail behind the ball, and the meter.
  */
-import type { HoldName } from '../golfer/rig';
+import { act, newActing, type Acting } from '../golfer/manner';
+import { newManner, type HoldName } from '../golfer/rig';
 import { SUN } from '../course/sun';
 import { distance } from '../sim/aim';
 import { BALL_RADIUS } from '../sim/ball';
-import type { View } from '../sim/camera';
+import type { Land } from '../course/land';
+import { mirrorView, type Band, type Mirror, type View } from '../sim/camera';
 import { windowFor, type ClubId, type Contact, type ShotType } from '../sim/clubs';
 import { meterOf, swingOf, type Play } from '../sim/play';
 import type { MeterPicture } from './overlay';
@@ -34,6 +36,7 @@ export interface Showing {
   path: Float32Array;
   /** How far the flag is in the hole: 0 is out. */
   flag: number;
+  acting: Acting;
   meter: MeterPicture;
 }
 
@@ -45,6 +48,7 @@ export function newShowing(): Showing {
     trailFor: -1,
     path: new Float32Array(PATH * 3),
     flag: 1,
+    acting: newActing(),
     meter: { x: 0, y: 0, width: 1, height: 1, shown: 0, power: 0, target: 0, snap: 0, cursor: -1, window: 0.2, perfect: 0.2, tapped: -1, grade: 0 },
   };
 }
@@ -66,7 +70,6 @@ export const GRADES: Record<Contact, number> = { perfect: 0, good: 0.3, fair: 0.
 /** A metre of height moves a shadow this far over the ground. */
 const SHADE_X = -SUN.x / SUN.y;
 const SHADE_Z = -SUN.z / SUN.y;
-const GOLFER_HEIGHT = 1.75;
 const FLAG_HEIGHT = 2.25;
 
 const smoothstep = (from: number, to: number, value: number): number => {
@@ -195,18 +198,15 @@ export function showPlay(stage: Stage, showing: Showing, play: Play, view: View,
   const pinY = land.heightAt(pin.x, pin.z);
   stage.flag.move(pin.x, pinY, pin.z, showing.flag);
   ground.cup(pin.x, pin.z, true);
-  ground.cast(1, pin.x, pin.z, pin.x + SHADE_X * FLAG_HEIGHT * showing.flag, pin.z + SHADE_Z * FLAG_HEIGHT * showing.flag, 0.07, showing.flag > 0.5 ? 0.42 : 0);
+  ground.cast(0, pin.x, pin.z, pin.x + SHADE_X * FLAG_HEIGHT * showing.flag, pin.z + SHADE_Z * FLAG_HEIGHT * showing.flag, 0.07, showing.flag > 0.5 ? 0.42 : 0);
 
   // ---- The golfer.
+  const manner = act(showing.acting, play, dt);
   if (phase === 'holeDone' || phase === 'roundDone') {
     stage.golfer.hide();
-    ground.cast(0, 0, 0, 0, 0, 1, 0);
   } else {
-    stage.golfer.pose(from.x, from.z, play.plan.heading, holdOf(play.club, play.type), swingOf(play, now), play.clock, land.heightAt);
-    const feet = stage.golfer.feet;
-    ground.cast(0, feet.x, feet.z, feet.x + SHADE_X * GOLFER_HEIGHT, feet.z + SHADE_Z * GOLFER_HEIGHT, 0.3, 0.5);
+    stage.golfer.pose(from.x, from.z, play.plan.heading, holdOf(play.club, play.type), swingOf(play, now), manner, land.heightAt);
   }
-  ground.cast(2, 0, 0, 0, 0, 1, 0);
 
   // ---- What helps to aim: the mark, where the ball should stop, the line there, and the lines on the green.
   const guides = phase === 'aim' ? 1 : phase === 'swing' ? 0.6 : 0;
@@ -277,11 +277,36 @@ export function showPlay(stage: Stage, showing: Showing, play: Play, view: View,
 
 /** Draws the course without a round on it, for the pictures behind the menus. */
 export function showScene(stage: Stage, view: View, dt: number, curtain = 0): void {
+  stage.golfer.hide();
+  drawScene(stage, view, dt, curtain);
+}
+
+/** The golfer puts clothes on at the eleventh tee, with the sea behind. The front is to the sun, but not straight. */
+const FITTING_HOLE = 10;
+const FITTING_FRONT = Math.atan2(SUN.x, -SUN.z) + 0.75;
+
+/** Draws the golfer for the player to dress. `time` is how long the page has been open. */
+export function showMirror(stage: Stage, land: Land, mirror: Mirror, band: Band, time: number, dt: number, view: View): void {
+  const { tee } = land.course.holes[FITTING_HOLE]!;
+  const manner = newManner();
+  manner.rest = 1;
+  manner.look = 1;
+  manner.breath = Math.sin(time * 1.5);
+  // It looks a little toward the player, but not all the way: a hat shows best from the side.
+  const turn = Math.atan2(Math.sin(mirror.turn), Math.cos(mirror.turn));
+  manner.turn = -0.45 * turn * (1 - smoothstep(1.4, 2.6, Math.abs(turn)));
+  stage.weather('breeze', 0, 2, 2);
+  // The shot goes to the left of the golfer: that is a quarter turn from its front.
+  stage.golfer.pose(tee.x, tee.z, FITTING_FRONT - Math.PI / 2, 'putter', { part: 'through', at: 0 }, manner, land.heightAt);
+  mirrorView(mirror, land, stage.golfer.feet, FITTING_FRONT, band, dt, view);
+  drawScene(stage, view, dt, 1 - smoothstep(0, 0.35, time));
+}
+
+function drawScene(stage: Stage, view: View, dt: number, curtain: number): void {
   const { ground } = stage;
   stage.ball.move(0, 0, 0, false);
   ground.ballShadow(0, 0, 1, 0);
-  stage.golfer.hide();
-  for (let i = 0; i < 3; i += 1) ground.cast(i, 0, 0, 0, 0, 1, 0);
+  ground.cast(0, 0, 0, 0, 0, 1, 0);
   for (let i = 0; i < 4; i += 1) ground.mark(i, null);
   ground.grid(0, 0, 1, 0);
   stage.beacon.move(0, 0, 0, 0);

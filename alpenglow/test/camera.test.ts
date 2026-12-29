@@ -59,12 +59,12 @@ describe('the one who films', () => {
     expect(high).toBeLessThan(0.3);
   });
 
-  it.each([['spruce-alley', 5], ['ridge-line', 6], ['last-light', 7]] as const)('films the one who tumbles, wherever they roll, until they stand again: %s', (id, seed) => {
+  it.each([['spruce-alley', 5], ['ridge-line', 8], ['last-light', 13]] as const)('films the one who tumbles, wherever they roll, until they stand again: %s', (id, seed) => {
     const random = dice(seed);
     const session = dropped(id);
     const { body, camera, rider } = session;
     let [next, falls, across, low, high] = [0, 0, 0, 0, 0];
-    let [steer, flip, down] = [0, false, false];
+    let [steer, hold, down] = [0, false, false];
     play(session, ({ time }) => {
       const hips = body.places[0]!;
       if (body.fall || body.rise) {
@@ -79,9 +79,9 @@ describe('the one who films', () => {
       down = body.fall !== null || body.rise !== null;
       if (time >= next) {
         next = time + 0.1 + random() * 0.9;
-        [steer, flip] = [random() < 0.4 ? 0 : random() * 2 - 1, random() < 0.5];
+        [steer, hold] = [random() < 0.4 ? 0 : random() * 2 - 1, random() < 0.5];
       }
-      return { steer, flip };
+      return { steer, hold, slideY: -1 };
     }, ({ phase }) => phase === 'done', 1 / 60);
     expect(falls).toBeGreaterThan(5);
     expect(rider.mode).not.toBe('fall');
@@ -95,13 +95,13 @@ describe('the one who films', () => {
     const random = dice(seed);
     const show = createShow(placeOf(id), newProfile());
     enter(show, 'drop');
-    const input = { steer: 0, flip: false, slideX: 0, slideY: 0 };
+    const input = { steer: 0, hold: false, slideX: 0, slideY: 0 };
     let [next, clock, stuck, jolt, lowest] = [0, 0, 0, 0, Infinity];
     let before: { x: number; y: number; z: number; v: number[] | null } | null = null;
     while (!show.signs.includes('finish')) {
       if (clock >= next) {
         next = clock + 0.05 + random() * 0.8;
-        Object.assign(input, { steer: random() < 0.35 ? 0 : random() * 2 - 1, flip: random() < 0.5, slideX: random() * 3 - 1.5, slideY: random() * 3 - 1.5 });
+        Object.assign(input, { steer: random() < 0.35 ? 0 : random() * 2 - 1, hold: random() < 0.5, slideX: random() * 3 - 1.5, slideY: random() * 3 - 1.5 });
       }
       const dt = random() < 0.01 ? 1 / 12 : 1 / 60;
       show.signs.length = 0;

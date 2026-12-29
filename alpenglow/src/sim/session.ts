@@ -1,12 +1,11 @@
 /** One way down: the rider, the points, the jumps that are done, and what the player is told about it. */
-import { copy } from '../math/vec';
 import { clamp, step } from '../math/numbers';
 import { groundAt, type Spot } from '../world/ground';
 import type { Place } from '../world/place';
 import { GATE_HALF } from '../world/runs';
 import { createBody, moveBody, strayOf, type Body } from './body';
 import { createCamera, moveCamera, shakeCamera, type Camera } from './camera';
-import { createPose, poseOf, type Leaving, type Pose } from './pose';
+import { calmDown, createPose, poseOf, type Leaving, type Pose } from './pose';
 import { createRider, dropIn, stepRider, type Events, type Flight, type Input, type Landing, type Rider } from './rider';
 import { WORTH, trickOf, type Trick } from './tricks';
 
@@ -43,15 +42,6 @@ export interface Tally {
   time: number;
 }
 
-/** A part of the ride to look at again. */
-export interface Tape {
-  poses: Pose[];
-  /** Seconds between two poses. */
-  beat: number;
-  title: string;
-  points: number;
-}
-
 export interface Session {
   place: Place;
   rider: Rider;
@@ -78,16 +68,13 @@ export interface Session {
   callout: Callout | null;
   cues: Cue[];
   tally: Tally;
-  film: { recent: Pose[]; clock: number; keep: number; at: number; best: Tape | null; next: { title: string; points: number } | null };
+  /** The seconds after the finish at which the rider began to cheer. `null`: they do not. */
+  cheer: number | null;
 }
 
 export const GATE_POINTS = 50;
 const CHAINS = [3, 6, 10, 15] as const;
 const STEP = 1 / 120;
-const TAPE_BEAT = 1 / 40;
-/** Seconds of the ride before and after a flight that belong to its film. */
-const BEFORE_FLIGHT = 0.9;
-const AFTER_FLIGHT = 0.8;
 
 /** The points count this many times. */
 export function timesOf(chain: number): number {
@@ -121,7 +108,7 @@ export function createSession(place: Place, stance: 1 | -1, slowMotion: boolean)
     callout: null,
     cues: [],
     tally: { tricks: [], best: null, bestPoints: 0, gates: 0, gatesInAll: plan.gates.length, perfects: 0, falls: 0, air: 0, fastest: 0, time: 0 },
-    film: { recent: [], clock: 0, keep: 0, at: 0, best: null, next: null },
+    cheer: null,
   };
   settle(session, 0);
   return session;
@@ -132,6 +119,7 @@ function settle(session: Session, dt: number): void {
   const { rider, place, ahead } = session;
   if (rider.flight) groundAt(place.ground, rider.x + rider.vx * rider.flight.left, rider.y + rider.vy * rider.flight.left, ahead);
   poseOf(rider, session.leaving, ahead, session.pose);
+  if (session.phase === 'done') calmDown(session.pose, session.after, session.cheer === null ? -1 : session.after - session.cheer);
   moveBody(session.body, session.pose, dt, place.ground);
   moveCamera(session.camera, rider, place.ground, dt, strayOf(session.body));
 }
@@ -164,22 +152,23 @@ function count(session: Session, flight: Flight, landing: Landing, hit: number):
     return;
   }
   const times = timesOf(session.chain);
-  const points = Math.round((trick.points * WORTH[landing] * times) / 10) * 10 + (landing === 'perfect' && trick.flips + trick.halves > 0 ? 100 : 0);
+  // Straight down again is no art: a landing is perfect after a turn.
+  const perfect = landing === 'perfect' && trick.flips + trick.halves > 0;
+  const points = Math.round((trick.points * WORTH[landing] * times) / 10) * 10 + (perfect ? 100 : 0);
   if (landing === 'shaky') session.chain = 0;
   else link(session);
   session.score += points;
   tally.tricks.push(trick);
-  if (landing === 'perfect') tally.perfects += 1;
+  if (perfect) tally.perfects += 1;
   const great = trick.points >= 1100;
+  const tag = perfect ? 'Perfect' : landing === 'shaky' ? 'Shaky' : '';
   if (points > tally.bestPoints) {
     tally.bestPoints = points;
     tally.best = trick;
-    session.film.next = { title: trick.core, points };
-    session.film.keep = AFTER_FLIGHT;
   }
-  session.callout = { id: (calls += 1), title: trick.core, extras: trick.extras, points, tag: landing === 'perfect' ? 'Perfect' : landing === 'shaky' ? 'Shaky' : '', big: great };
+  session.callout = { id: (calls += 1), title: trick.core, extras: trick.extras, points, tag, big: great };
   session.cues.push(great ? 'big' : 'trick');
-  if (landing === 'perfect') session.cues.push('perfect');
+  if (perfect) session.cues.push('perfect');
   if (landing === 'shaky') session.cues.push('shaky');
   pass(session, jump, true);
 }
@@ -219,29 +208,6 @@ function meetGates(session: Session, before: number): void {
     } else {
       session.chain = Math.floor(session.chain / 2);
       session.cues.push('miss');
-    }
-  }
-}
-
-function copyPose(pose: Pose): Pose {
-  return { ...pose, nose: copy(pose.nose), up: copy(pose.up) };
-}
-
-/** The last seconds are always on film. When a trick was the best so far, they are kept. */
-function record(session: Session, passed: number): void {
-  const { film, rider } = session;
-  film.clock += passed;
-  if (film.clock < TAPE_BEAT) return;
-  film.clock %= TAPE_BEAT;
-  film.recent.push(copyPose(session.pose));
-  if (!rider.flight && !film.next && film.recent.length > BEFORE_FLIGHT / TAPE_BEAT) film.recent.shift();
-  if (film.recent.length > 400) film.recent.shift();
-  if (film.next && !rider.flight) {
-    film.keep -= TAPE_BEAT;
-    if (film.keep <= 0 || rider.mode === 'fall') {
-      film.best = { poses: film.recent, beat: TAPE_BEAT, ...film.next };
-      film.next = null;
-      film.recent = [];
     }
   }
 }
@@ -297,7 +263,7 @@ export function stepSession(session: Session, input: Input, dt: number): void {
       const now = rider.flight;
       if (now) {
         if (now.way !== 0 && was.way === 0) session.cues.push('flip');
-        if (now.grab !== '' && was.grab === '') session.cues.push('grab');
+        if (now.grab !== '' && now.grab !== was.grab) session.cues.push('grab');
         if (Math.abs(now.spinRate) > 2 && !was.quick) session.cues.push('spin');
       }
     }
@@ -309,5 +275,4 @@ export function stepSession(session: Session, input: Input, dt: number): void {
   const { kickers } = session.place.ground;
   for (const kicker of kickers) if (kicker.big >= 0 && rider.y > kicker.y + 30 && !rider.flight && session.diamonds[kicker.big] === 'now') pass(session, kicker.big, false);
   settle(session, passed);
-  record(session, passed);
 }

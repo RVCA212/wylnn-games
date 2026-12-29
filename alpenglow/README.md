@@ -7,7 +7,7 @@ in portrait with two thumbs. Built with three.js on WebGPU.
   see it, `place.ts` the file that a run comes in, `light.ts` the sun and the colors of the three times of day.
 - `src/sim`: the rules, without any drawing: the ride and the flights (`rider.ts`), names and points of tricks (`tricks.ts`), poses,
   the body and its falls (`body.ts`, `fall.ts`), the camera, goals, the tips for new riders (`coach.ts`). `session.ts` puts one way
-  down together, `show.ts` all that is on screen, the title and the replay too.
+  down together, `show.ts` all that is on screen, the title and the calm after the finish too.
 - `src/render`: the 3D picture. `stage.ts` puts it together. `look.ts` is the one material that everything is made of, `snow.ts` the
   piste, `vista.ts` the mountains, `overlay.ts` the marks round the rider.
 - `src/ui`: the panels over the picture. `pads.ts` turns fingers into the dial and the button.
@@ -19,16 +19,23 @@ in portrait with two thumbs. Built with three.js on WebGPU.
 | The player | The rider |
 |---|---|
 | Slides the dial | Carves to that side. The dial comes to wherever the left thumb is. |
-| Holds FLIP on the snow | A tuck: faster. Letting go is a small jump, higher the longer it was held: the ring round the button shows it. |
-| Holds FLIP on a jump | Takes off by themselves at the lip and turns head over heels. Letting go opens the body for the landing. |
-| Slides up on FLIP in the air | A front flip in place of a backflip. |
-| Slides to a side on FLIP in the air | Grabs the board: Indy, Method and others, by the side and the stance. |
-| Slides the dial in the air | A spin. Together with a flip: a cork, or forwards a misty. |
+| Holds the button on the snow | A tuck: faster. Letting go is a small jump, higher the longer it was held: the ring round the button shows it. |
+| Holds the button in the air | A hand on the board, and nothing turns: an Indy, also in a spin. Who holds it on the snow already is just as safe over a jump. |
+| Holds it and slides down | A backflip, with the hand on the board. Letting go opens the body for the landing. The slide can begin on the snow: then the flip begins at the lip. |
+| Holds it and slides up | A front flip. |
+| Holds it and slides to a side | Another grab: Method, Tail and others, by the side, the stance and the flip. |
+| Slides the dial in the air | A spin. Together with a flip: a cork, or forwards a misty. How far the dial is out says how flat the cork is. |
 
-- **A flip is let go in time** when it still has about a third of the turn to go: the rider sees the snow and stretches out. New
-  riders are told "Let go!" early enough for that.
-- **Points**: 500 for a backflip as the base, more for the harder ones. A shaky landing gives half, a fall nothing. Gates, tricks and
-  clean landings in a row are a chain, which counts everything up to three times. A fall ends it.
+- **One throw, one axis**: the body turns round a single axis (`axis` in `rider.ts`): across for a flip, upright for a spin, leaning for a cork.
+  It is easy to change while the rider is upright and hardly at all when they are not, as nobody can push off from the air.
+- **A flip is let go in time** when it still has about a quarter of the turn to go: the rider sees the snow and stretches out. New
+  riders are told "Let go!" early enough for that. Let go earlier, the body turns on slowly and may not get round. The harder the run,
+  the less the rider helps themself (`HELP` in `rider.ts`).
+- **The thumb does what the rider does**: it holds, and the hand holds; it goes back, and the body goes back. The dial turns the rider to the
+  sides, the button over. A slide counts from half a thumb's width (`THROW` in `rider.ts`), and then the flip goes on until the thumb lets go.
+- **Points**: 500 for a backflip as the base, more for the harder ones. A grab gets more the longer it is held, and half of that in a flip.
+  A shaky landing gives half, a fall nothing. Gates, tricks and clean landings in a row are a chain, which counts everything up to three
+  times. A fall ends it.
 - **A diamond at the top** stands for each big jump and fills when a trick was landed there. The three goals of a run give diamonds
   as well, those open runs, jackets and boards.
 - **Mistakes are short.** Trees, rocks and a bad landing are a fall, and two seconds later the rider is on the way again. Beside the piste

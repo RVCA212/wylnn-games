@@ -64,11 +64,12 @@ describe('the goals', () => {
     expect(met('first-chair', { tricks: [trick()], gates: 17 }, 5000)).toEqual([true, true, true]);
     expect(met('spruce-alley', { tricks: [trick({ flips: 0, halves: 1 })] })[0]).toBe(false);
     expect(met('spruce-alley', { tricks: [trick({ flips: 0, halves: 2 })] })[0]).toBe(true);
-    const grabs = Array.from({ length: 3 }, () => trick({ grab: 'Indy' }));
+    const grabs = ['Indy', 'Method', 'Tail'].map((grab) => trick({ grab }));
     expect(met('glacier-mile', { tricks: grabs.slice(1) })[0]).toBe(false);
+    expect(met('glacier-mile', { tricks: [grabs[0]!, ...grabs.slice(0, 2), trick()] })[0]).toBe(false);
     expect(met('glacier-mile', { tricks: grabs })[0]).toBe(true);
     expect(met('ridge-line', { tricks: [trick({ halves: 1 })], falls: 1 }, 9500)).toEqual([true, false, false]);
     expect(met('ridge-line', {}, 9500)[1]).toBe(true);
-    expect(met('last-light', { perfects: 4, tricks: [trick({ flips: 3 })] }, 24000)).toEqual([true, true, true]);
+    expect(met('last-light', { perfects: 4, tricks: [trick({ flips: 3 })] }, 18000)).toEqual([true, true, true]);
   });
 });

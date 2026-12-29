@@ -345,8 +345,6 @@ export function moveBody(body: Body, pose: Pose, dt: number, ground?: Ground): v
   const here: Vec3 = { x: pose.x, y: pose.y, z: pose.z };
   body.stance = pose.stance;
   if (pose.mode === 'fall' && ground) {
-    // A replay can begin in the middle of a fall: from the board, then.
-    if (!body.begun && !body.fall) hold(body, { ...pose, mode: 'ride' }, 0, ground);
     body.fall ??= beginFall(body, pose);
     body.rise = null;
     body.begun = false;
@@ -465,7 +463,7 @@ function hold(body: Body, pose: Pose, dt: number, ground?: Ground): void {
 
   // The eyes go where the ride goes; in a flip they look for the snow as soon as the neck allows it.
   const way = normalize(velocity, nose);
-  const target = air ? normalize({ x: way.x, y: way.y, z: way.z - 0.35 }, nose) : normalize({ x: way.x + pose.lookX, y: way.y, z: way.z + 0.08 }, nose);
+  const target = air ? normalize({ x: way.x, y: way.y, z: way.z - 0.35 }, nose) : normalize({ x: way.x + pose.lookX, y: way.y + pose.lookY, z: way.z + 0.08 }, nose);
   const seen = { x: dot(target, chestTurn.x), y: dot(target, chestTurn.y), z: dot(target, chestTurn.z) };
   const gaze = go('gaze', clamp(Math.atan2(seen.x, Math.max(seen.y, -0.2)), -1.15, 1.15), 9);
   const nod = go('nod', clamp(Math.asin(clamp(seen.z, -1, 1)), -0.55, 0.75) + pose.arch * 0.35, 9);
@@ -506,6 +504,20 @@ function hold(body: Body, pose: Pose, dt: number, ground?: Ground): void {
     goalB.side = mix(goalB.side, 0.02, tuck);
     goalF.raise = mix(goalF.raise, -0.3, tuck);
     goalB.raise = mix(goalB.raise, -0.26, tuck);
+  }
+  if (pose.calm > 0) {
+    for (const goal of [goalF, goalB]) {
+      goal.reach = mix(goal.reach, 0.17, pose.calm);
+      goal.side = mix(goal.side, 0.12, pose.calm);
+      goal.raise = mix(goal.raise, -0.46, pose.calm);
+    }
+  }
+  if (pose.cheer > 0) {
+    for (const goal of [goalF, goalB]) {
+      goal.reach = mix(goal.reach, 0.24, pose.cheer);
+      goal.side = mix(goal.side, 0.1, pose.cheer);
+      goal.raise = mix(goal.raise, 0.46, pose.cheer);
+    }
   }
   if (air) {
     // Thrown up at the start of a flip, close to the knees while it turns, wide open before the landing.

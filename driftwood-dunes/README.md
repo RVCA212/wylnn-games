@@ -9,15 +9,18 @@ meter to swing. Built with three.js on WebGPU.
   what a swing gives the ball (`clubs.ts`), the meter (`meter.ts`), the weather, the caddie and the aiming (`caddie.ts`,
   `aim.ts`), the round with its penalties and its card (`round.ts`), the camera and the save data. `play.ts` puts them
   together: it is the whole game without a screen.
-- `src/golfer`: how the golfer stands and swings, as a place and a turn for every bone (`rig.ts`), and the reader for
-  the model.
+- `src/golfer`: how the golfer stands and swings, as a place and a turn for every bone (`rig.ts`), what it does before
+  and after a swing (`manner.ts`: the waggle, the look at the target, the held finish, the reactions), how the hands close
+  round the club (`grip.ts`), the reader for the model, and what has to be mended in it (`mend.ts`). `outfit.ts` lists
+  the clothes and colors that players choose from, and `clothes.ts` makes the pieces.
 - `src/render`: the 3D picture. `stage.ts` puts it together and `show.ts` puts a round on it. `look.ts` holds the light
-  and the weather for all materials, which make the final color themselves, in one pass over the picture. `ground.ts`
-  draws the land from the height map, `overlay.ts` the meter.
+  and the weather for all materials, which make the final color themselves, in one pass over the picture, and the small
+  shadow map that is only for the golfer. `ground.ts` draws the land from the height map, `grass.ts` the blades near the
+  camera, `trees.ts` the trees, `overlay.ts` the meter.
 - `src/ui`: the panels over the picture. `hudModel.ts` works out what they say, `Menu.tsx` holds the help that players
-  read.
-- `test/`: measures the ball against what launch monitors publish, checks the course, the golfer's bones and the
-  camera, and plays rounds with bots of different skill. `wild.test.ts` plays whole rounds with thumbs that tap and
+  read, and `Wardrobe.tsx` is where they dress the golfer.
+- `test/`: measures the ball against what launch monitors publish, checks the course, the golfer's bones and
+  clothes and the camera, and plays rounds with bots of different skill. `wild.test.ts` plays whole rounds with thumbs that tap and
   drag at random, and checks that no round gets stuck, loses its ball or cannot be opened again.
 
 ## How it plays
@@ -42,6 +45,10 @@ meter to swing. Built with three.js on WebGPU.
   and the ball is dropped on grass by where it went in, no nearer to the hole. Out of bounds costs a stroke and is
   played again from the same place. The menu lets the player take that penalty by choice. A putt that stops next to the
   hole is given, and at six over par the ball is picked up.
+- **The outfit** is a hat, a shirt, trousers or shorts, and shoes, each in one of ten colors. It is saved at once and
+  changes nothing in the play. The bucket hat, the cap, the visor, the collar, the belt, the shorts and the bare legs
+  are made in code (`clothes.ts`) round the body of the model; the shader in `render/golfer.ts` paints the stripes, the
+  argyle and the seams.
 - **A round is plain data.** It is stored after every stroke, so a round that was left can be played on later.
 - **The rules know nothing of the picture.** The ball moves in steps of the same length whatever the phone does, and
   the meter only knows the times of the taps, which the screen hands in.
@@ -60,7 +67,8 @@ With `--preview map.png` it only draws a map to look at.
 ## Where the artwork comes from
 
 - The code, the course and the sounds are Wylnn's own. The sounds come from `scripts/generate-artwork.mjs` in the `wylnn-app` repository, and
-  everything in `assets/course` from `tools/make-course.mjs`.
+  everything in `assets/course` from `tools/make-course.mjs`, except for the leaves of the trees, `boughs.jpg`, which
+  `tools/make-trees.mjs` paints.
 - The golfer in `assets/person` is made from the base mesh and system assets of
   [MakeHuman](http://www.makehumancommunity.org) (CC0).
 - The icon and the cover are pictures from the game.

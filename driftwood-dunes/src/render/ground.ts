@@ -16,7 +16,7 @@ import { BEACH_TOP, type Land } from '../course/land';
 import { EDGE_REACH, SLOPE_REACH } from '../course/pictures';
 import { FIRST_CUT, FRINGE } from '../course/shapes';
 import { CUP_RADIUS } from '../sim/ball';
-import { air, clock, develop, inAir, lit, tone, type Formula } from './look';
+import { air, clock, develop, golferShade, inAir, lit, tone, type Formula } from './look';
 import type { Textures } from './textures';
 
 /** A patch has this many squares along each side. */
@@ -25,9 +25,9 @@ const SQUARES = 32;
 const LEAF = 32;
 const LEVELS = 8;
 const MOST_PATCHES = 420;
-/** How many marks, and how many shadows of standing things, the ground can show at once. */
+/** How many marks, and how many shadows of standing things, the ground can show at once. The golfer has a sharper one: see `look.ts`. */
 export const MARKS = 4;
-export const CASTS = 3;
+export const CASTS = 1;
 
 /** The heights on the graphics chip, and the formulas that read them. */
 export interface Heights {
@@ -89,6 +89,8 @@ function patchShape(): THREE.BufferGeometry {
   }
   const shape = new THREE.BufferGeometry();
   shape.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  // The slopes come from a picture. This is only what three.js asks for where a shadow falls.
+  shape.setAttribute('normal', new THREE.Float32BufferAttribute(position.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   shape.setIndex(index);
   return shape;
 }
@@ -164,6 +166,25 @@ export interface Ground {
 
 const hex = (color: string): Formula => vec3(...tone(color));
 
+/** The slope to the east and to the south, as the picture of the slopes keeps it: see `slopeTone`. */
+export const slopeAt = (relief: Formula): Formula => {
+  const kept = relief.rg.mul(255).sub(127.5).div(127.5);
+  return kept.mul(kept.abs()).mul(SLOPE_REACH);
+};
+
+// The colours of grass look dull here: the sun is strong, and the film curve makes a strong light brighter and yellower.
+export const SEMI: Formula = hex('#476337');
+
+/** Grass that nobody mows: the rough, and tall grass with straw-coloured heads over green. `tall` is how much of the second there is. */
+export function wildGrass(of: Record<'patchy' | 'clumps' | 'blades' | 'tufts' | 'streaks' | 'relief', Formula>): Record<'rough' | 'straw' | 'tall', Formula> {
+  const { patchy, clumps, blades, tufts, streaks, relief } = of;
+  return {
+    rough: mix(hex('#3a5030'), hex('#485d37'), clamp(patchy.mul(1.3).add(clumps.mul(0.6)).add(0.5), 0, 1)).mul(blades.mul(0.6).add(1)).mul(tufts.mul(0.22).add(1)),
+    straw: mix(hex('#5b6342'), hex('#93855e'), clamp(clumps.mul(1.5).add(patchy.mul(1.2)).add(streaks.mul(0.9)).add(0.56), 0, 1)).mul(streaks.mul(0.75).add(1)).mul(blades.mul(0.5).add(1)),
+    tall: smoothstep(0.36, 0.64, relief.b.add(clumps.mul(0.16))),
+  };
+}
+
 /** Hills beyond the course: their height, and how they slope to the east and to the south. */
 const hillsAt: Formula = Fn(([x, z, out]: [Formula, Formula, Formula]) => {
   const a = x.mul(0.0041).add(1.3);
@@ -186,6 +207,7 @@ export function createGround(land: Land, tex: Textures): Ground {
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.index = shape.index;
   geometry.setAttribute('position', shape.getAttribute('position'));
+  geometry.setAttribute('normal', shape.getAttribute('normal'));
   /** Where a patch begins, how long one of its squares is, and how far its skirt hangs down. */
   const patches = new THREE.InstancedBufferAttribute(new Float32Array(MOST_PATCHES * 4), 4);
   patches.setUsage(THREE.DynamicDrawUsage);
@@ -253,40 +275,39 @@ export function createGround(land: Land, tex: Textures): Ground {
     const fine: Formula = texture(tex.detail, at.mul(0.47));
     const wide: Formula = texture(tex.detail, at.mul(0.029).add(vec2(0.37, 0.11)));
     const blades = fine.r.sub(0.5);
-    const tufts = fine.g.sub(0.5);
+    // Two sizes of the same picture, one of them turned: then one does not see that it repeats.
+    const turned: Formula = texture(tex.detail, vec2(at.x.mul(0.23).add(at.y.mul(0.13)), at.y.mul(0.23).sub(at.x.mul(0.13))));
+    const tufts = fine.g.add(turned.g).mul(0.6).sub(0.6);
+    /** The grain of short grass. */
+    const nap = blades.add(turned.r.sub(0.5)).add(tufts.mul(0.4));
     const clumps = wide.g.sub(0.5);
     const patchy = shade.b.sub(0.5);
 
-    // The slope, as the picture keeps it: see `slopeTone`.
-    const kept = relief.rg.mul(255).sub(127.5).div(127.5);
-    const slope: Formula = kept.mul(kept.abs()).mul(SLOPE_REACH);
+    const slope: Formula = slopeAt(relief);
     const hills = hillsAt(at.x, at.y, out);
     const lean: Formula = mix(slope, hills.yz, beyond);
     const steep = length(slope).mul(float(1).sub(beyond));
 
     // ---- Grass, from the wildest to the finest.
-    const rough = mix(hex('#3f6b2b'), hex('#557c33'), clamp(patchy.mul(1.3).add(clumps.mul(0.6)).add(0.5), 0, 1)).mul(blades.mul(0.6).add(1)).mul(tufts.mul(0.22).add(1));
-    // Tall grass: straw-coloured heads over green, in streaks.
     const streaks: Formula = texture(tex.detail, vec2(at.x.mul(0.9).add(at.y.mul(0.35)), at.y.mul(0.13).sub(at.x.mul(0.05)))).r.sub(0.5);
-    const straw = mix(hex('#6f7a3f'), hex('#b9a468'), clamp(clumps.mul(1.5).add(patchy.mul(1.2)).add(streaks.mul(0.9)).add(0.56), 0, 1)).mul(streaks.mul(0.75).add(1)).mul(blades.mul(0.5).add(1));
-    const tall = smoothstep(0.36, 0.64, relief.b.add(clumps.mul(0.16))).mul(float(1).sub(beyond));
-    let color: Formula = mix(rough, straw, tall);
+    const { rough, straw, tall } = wildGrass({ patchy, clumps, blades, tufts, streaks, relief });
+    let color: Formula = mix(rough, straw, tall.mul(float(1).sub(beyond)));
     // Beyond the course: heath, and woods in the folds. Their shapes are large and never the same twice,
     // so that no pattern shows on a far hill.
     const country: Formula = texture(tex.noise, at.mul(0.0021).add(vec2(0.31, 0.77))).r;
     const woods = smoothstep(-0.03, 0.09, country.sub(0.5).add(clumps.mul(0.1)));
-    color = mix(color, mix(hex('#6f7f45'), hex('#2f4d27'), woods), beyond);
-    const semi = hex('#4f8235').mul(blades.mul(0.34).add(1)).mul(patchy.mul(0.24).add(1));
+    color = mix(color, mix(hex('#5b6647'), hex('#304430'), woods), beyond);
+    const semi = SEMI.mul(nap.mul(0.5).add(1)).mul(patchy.mul(0.24).add(1));
     color = mix(color, semi, onSemi);
     // The fairway is mown in two directions: lighter and darker diamonds.
     const sharp = float(1).div(grain.mul(0.6).add(0.12));
     const mown = clamp(sin(at.x.add(at.y).mul(Math.PI / 9.4)).mul(sin(at.x.sub(at.y).mul(Math.PI / 9.4))).mul(sharp), -1, 1);
-    const fairway = hex('#5d9a3c').mul(mown.mul(0.085).add(1)).mul(blades.mul(0.17).add(1)).mul(patchy.mul(0.16).add(1));
+    const fairway = hex('#53753f').mul(mown.mul(0.085).add(1)).mul(nap.mul(0.58).add(1)).mul(patchy.mul(0.16).add(1));
     color = mix(color, fairway, onFair);
-    const collar = hex('#64a341').mul(blades.mul(0.14).add(1));
+    const collar = hex('#577b43').mul(nap.mul(0.34).add(1));
     color = mix(color, collar, onCollar);
     const stripes = clamp(sin(at.x.mul(0.8).add(at.y.mul(0.6)).mul(Math.PI / 2.7)).mul(sharp), -1, 1);
-    const green = hex('#74b24a').mul(stripes.mul(0.045).add(1)).mul(blades.mul(0.075).add(1)).mul(patchy.mul(0.07).add(1));
+    const green = hex('#638b4e').mul(stripes.mul(0.045).add(1)).mul(nap.mul(0.2).add(1)).mul(patchy.mul(0.07).add(1));
     color = mix(color, green, onGreen);
 
     // ---- Sand: bunkers, with a darker edge under the lip, and the beach, wet near the water.
@@ -328,9 +349,10 @@ export function createGround(land: Land, tex: Textures): Ground {
       const gap = length(at.sub(line.xy).sub(along.mul(share)));
       shadow = shadow.mul(float(1).sub(float(1).sub(smoothstep(how.x.mul(0.4), how.x, gap)).mul(how.y)));
     }
-    sunny = sunny.mul(mix(float(1), shadow, air.state.x));
+    const golfer = golferShade();
+    sunny = sunny.mul(mix(float(1), shadow, air.state.x)).mul(golfer);
 
-    let lightOut: Formula = lit({ color, normal, sun: sunny, sky: open.mul(shadow.mul(0.25).add(0.75)), gloss: air.state.y.mul(0.22).mul(float(1).sub(onSand)), polish: float(40) });
+    let lightOut: Formula = lit({ color, normal, sun: sunny, sky: open.mul(shadow.mul(golfer).mul(0.25).add(0.75)), gloss: air.state.y.mul(0.22).mul(float(1).sub(onSand)), polish: float(40) });
     // Grass shines a little when the eye looks low across it toward the sun.
     const eye = normalize(cameraPosition.sub(positionWorld));
     const sheen = float(1).sub(max(dot(normal, eye), 0)).pow(4);

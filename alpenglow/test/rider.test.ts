@@ -4,7 +4,8 @@ import { createSession, stepSession, type Session } from '../src/sim/session';
 import { heightAt } from '../src/world/ground';
 import { ROCK, TREE } from '../src/world/place';
 import { RUNS, RUN_OUT } from '../src/world/runs';
-import { FRAME, aim, both, dropped, flips, flying, nobody, placeOf, play, put, spins, type Thumbs } from './support/ride';
+import { cross, dot, normalize, type Vec3 } from '../src/math/vec';
+import { FRAME, aim, both, corks, dropped, flips, flying, nobody, placeOf, play, put, spins, type Thumbs } from './support/ride';
 
 const each = RUNS.map(({ name, id }) => [name, id] as const);
 const sideOf = ({ rider, place }: Session): number => rider.x - place.ground.course.way(rider.y);
@@ -24,14 +25,14 @@ describe('the way down', () => {
   it('waits at the gate until the start', () => {
     const session = createSession(placeOf('first-chair'), 1, true);
     const { y } = session.rider;
-    play(session, () => ({ steer: 1, flip: true }), 2);
+    play(session, () => ({ steer: 1, hold: true }), 2);
     expect(session.rider.mode).toBe('gate');
     expect(session.rider.y).toBe(y);
     expect(session.time).toBe(0);
   });
 
   it.each(each)('%s can be ridden without a thumb on the glass, and with one that takes the gates', (_, id) => {
-    for (const thumbs of [nobody, aim, both(aim, ({ rider }) => ({ flip: rider.flight === null }))]) {
+    for (const thumbs of [nobody, aim, both(aim, ({ rider }) => ({ hold: rider.flight === null }))]) {
       const session = dropped(id);
       const { rider } = session;
       const { long } = session.place.ground.course.plan;
@@ -62,7 +63,7 @@ describe('the way down', () => {
     const ends = [1 / 30, 1 / 60, 1 / 120].map((frame) => {
       const session = dropped('spruce-alley');
       // The thumb holds still for a third of a second at a time, so that it does the same in all three.
-      play(session, ({ time }) => ({ steer: [0.5, -0.8, 0, 0.3][Math.floor(time * 3 + 1e-6) % 4]!, flip: Math.floor(time + 1e-6) % 5 === 3 }), 14, frame);
+      play(session, ({ time }) => ({ steer: [0.5, -0.8, 0, 0.3][Math.floor(time * 3 + 1e-6) % 4]!, slideY: -1, hold: Math.floor(time + 1e-6) % 5 === 3 }), 14, frame);
       return session.rider;
     });
     for (const { x, y, speed } of ends.slice(1)) {
@@ -101,7 +102,7 @@ describe('carving', () => {
   });
 
   it('is slower in hard turns, and faster in a tuck', () => {
-    const speeds = [nobody, (({ time }) => ({ steer: Math.sin(time * 4) })) as Thumbs, (() => ({ flip: true })) as Thumbs].map((thumbs) => {
+    const speeds = [nobody, (({ time }) => ({ steer: Math.sin(time * 4) })) as Thumbs, (() => ({ hold: true })) as Thumbs].map((thumbs) => {
       const session = dropped('glacier-mile');
       put(session, 60, 0, 15);
       play(session, thumbs, 4);
@@ -116,7 +117,7 @@ describe('carving', () => {
       const session = dropped('glacier-mile');
       put(session, 60, 0, 14);
       const from = session.time;
-      const cues = play(session, ({ time }) => ({ flip: time - from < held }), ({ rider }) => rider.flight !== null);
+      const cues = play(session, ({ time }) => ({ hold: time - from < held }), ({ rider }) => rider.flight !== null);
       expect(cues).toContain('pop');
       play(session, nobody, ({ rider }) => rider.flight === null);
       return session.tally.air;
@@ -138,20 +139,20 @@ describe('carving', () => {
 });
 
 describe('in the air', () => {
-  it('does a backflip while the button is down, and lands it when it is let go in time', () => {
+  it('does a backflip when the thumb slides down, and lands it when the button is let go in time', () => {
     const { landing, session } = jump(flips(1));
     expect(landing).toBe('perfect');
-    expect(session.tally.tricks.map(({ name }) => name)).toEqual(['Backflip']);
+    expect(session.tally.tricks.map(({ name }) => name)).toEqual(['Backflip Indy']);
   });
 
   it('does a front flip when the thumb slides up', () => {
     const { landing, session } = jump(flips(1, { slideY: 1 }));
     expect(landing).toBe('perfect');
-    expect(session.tally.tricks.map(({ name }) => name)).toEqual(['Frontflip']);
+    expect(session.tally.tricks.map(({ name }) => name)).toEqual(['Frontflip Indy']);
   });
 
   it('falls when the button is held until the snow and the turn is only half done, and is up again two seconds later', () => {
-    const { landing, session } = jump(({ rider }) => ({ flip: rider.flight !== null && rider.flight.left < 1.62 }));
+    const { landing, session } = jump(({ rider }) => ({ hold: rider.flight !== null && rider.flight.left < 1.62, slideY: -1 }));
     expect(landing).toBe('crash');
     expect(session.rider.mode).toBe('fall');
     expect(session.tally.falls).toBe(1);
@@ -161,7 +162,7 @@ describe('in the air', () => {
   });
 
   it('does not count a flip as neat when it is let go much too early', () => {
-    const { landing } = jump(({ rider }) => ({ flip: flying(rider) && Math.abs(rider.flight!.flip) < 2.2 }));
+    const { landing } = jump(({ rider }) => ({ hold: flying(rider) && Math.abs(rider.flight!.flip) < 2.2, slideY: -1 }));
     expect(landing).not.toBe('perfect');
   });
 
@@ -178,27 +179,125 @@ describe('in the air', () => {
   });
 
   it('puts flips and spins together', () => {
-    const { session, landing } = jump(both(flips(1), spins(2, -1)), { big: 2 });
-    expect(session.tally.tricks.map(({ name }) => name)).toEqual(['Cork 720']);
-    expect(['perfect', 'clean']).toContain(landing);
+    for (const way of [1, -1]) {
+      const { session, landing } = jump(corks(2, way), { big: 2 });
+      expect(session.tally.tricks.map(({ name }) => name)).toEqual(['Cork 720 Indy']);
+      expect(landing).toBe('perfect');
+      expect(jump(corks(2, way, { slideY: 1 }), { big: 2 }).session.tally.tricks[0]!.name).toBe('Misty 720 Indy');
+    }
   });
 
-  it('grabs the board where the thumb slides, mirrored for the other stance', () => {
-    const slides: [Partial<Input>, string, string][] = [
-      [{ slideX: 1 }, 'Indy', 'Melon'],
-      [{ slideX: -1 }, 'Melon', 'Indy'],
-      [{ slideX: 0.9, slideY: -0.9 }, 'Stalefish', 'Method'],
-      [{ slideX: -0.9, slideY: -0.9 }, 'Method', 'Stalefish'],
-      [{ slideY: -1 }, 'Tail', 'Tail'],
+  it('goes on with a flat half turn when only the button is let go', () => {
+    const { session, landing } = jump(({ rider }) => {
+      if (!flying(rider)) return {};
+      const { over, spin } = rider.flight!;
+      return Math.abs(spin) > Math.PI - 0.5 ? {} : { steer: 1, hold: over < Math.PI * 2 - 0.6, slideY: -1 };
+    }, { big: 2 });
+    expect(session.tally.tricks[0]!.name).toBe('Cork 540 Indy');
+    expect(session.rider.backwards).toBe(true);
+    expect(landing).not.toBe('crash');
+  });
+
+  it('turns a cork round one axis, that does not tumble', () => {
+    let [most, before] = [0, null as [Vec3, Vec3, Vec3] | null];
+    const axes: Vec3[] = [];
+    jump((session) => {
+      const { pose: { nose, up }, rider } = session;
+      const now: [Vec3, Vec3, Vec3] = [{ ...nose }, { ...up }, cross(nose, up)];
+      if (before && rider.flight && rider.flight.time > 0.5 && rider.flight.left > 0.5) {
+        const parts = now.map((v, i) => cross(before![i]!, v));
+        axes.push(normalize(parts.reduce((a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }))));
+      }
+      before = now;
+      return rider.flight ? { hold: true, slideY: -1, steer: 1 } : {};
+    }, { id: 'glacier-mile', big: 2, speed: 26 });
+    for (const a of axes) for (const b of axes) most = Math.max(most, Math.acos(Math.min(1, dot(a, b))));
+    expect(axes.length).toBeGreaterThan(30);
+    // The slope under the flight turns by about 35 degrees from the lip to the landing, and the axis goes with it.
+    expect(most).toBeLessThan(0.75);
+  });
+
+  it('has a hand on the board while the button is down, and does not turn', () => {
+    // Pressed in the air, or held on the snow for speed and then over the lip.
+    for (const thumbs of [({ rider }) => ({ hold: rider.flight !== null && rider.flight.time > 0.2 }), () => ({ hold: true })] as Thumbs[]) {
+      const { session, landing } = jump(thumbs);
+      expect(session.tally.tricks.map((trick) => trick.name)).toEqual(['Indy']);
+      expect(landing).toBe('perfect');
+    }
+    // A tap is a short grab.
+    const tap = jump(({ rider: { flight } }) => ({ hold: flight !== null && flight.time > 0.4 && flight.time < 0.8 }));
+    expect(tap.session.tally.tricks[0]!.name).toBe('Indy');
+    expect(tap.session.tally.tricks[0]!.points).toBeLessThan(180);
+  });
+
+  it.each(each)('%s never throws anybody into a flip who only holds the button', (_, id) => {
+    const session = dropped(id);
+    let turned = 0;
+    play(session, both(aim, ({ time }) => ({ hold: true, slideX: 0.4 * Math.sin(time), slideY: 0.4 * Math.cos(time * 1.7) })), ({ phase, rider }) => {
+      turned = Math.max(turned, rider.flight?.over ?? 0);
+      return phase === 'done';
+    });
+    expect(turned).toBe(0);
+    expect(session.tally.falls).toBe(0);
+  });
+
+  it('flips at the lip when the thumb has slid down on the snow already', () => {
+    const { session, landing } = jump(({ rider }) => ({ hold: rider.flight === null || rider.flight.over < Math.PI * 2 - 1.1, slideY: -1 }));
+    expect(session.tally.tricks.map((trick) => trick.name)).toEqual(['Backflip Indy']);
+    expect(landing).toBe('perfect');
+  });
+
+  it('goes on with a flip when the thumb comes back to the middle, until it lets go', () => {
+    const { session, landing } = jump(({ rider: { flight } }) => (flight && flight.over < Math.PI * 2 - 1.1 ? { hold: true, slideY: flight.time > 0.2 && flight.time < 0.4 ? 1 : 0 } : {}));
+    expect(session.tally.tricks.map((trick) => trick.name)).toEqual(['Frontflip Indy']);
+    expect(landing).toBe('perfect');
+    // Pressed again after that, it only holds the board.
+    const again = jump(({ rider }) => {
+      if (!flying(rider)) return {};
+      const { over, flat, way } = rider.flight!;
+      return way === 0 || (over < Math.PI * 2 - 1.1 && !flat) ? { hold: true, slideY: -1 } : { hold: flat };
+    }, { big: 2 });
+    expect(again.session.tally.tricks[0]!.flips).toBe(1);
+    expect(again.landing).toBe('perfect');
+  });
+
+  it('takes another grab when the thumb slides aside, mirrored for the other stance', () => {
+    const slides: [string, Partial<Input>, string, string][] = [
+      ['', { slideX: 1 }, 'Tail', 'Method'],
+      ['', { slideX: -1 }, 'Method', 'Tail'],
+      ['Backflip ', { slideX: 1, slideY: -1 }, 'Stalefish', 'Melon'],
+      ['Backflip ', { slideX: -1, slideY: -1 }, 'Melon', 'Stalefish'],
+      ['Frontflip ', { slideX: 1, slideY: 1 }, 'Nose', 'Mute'],
+      ['Frontflip ', { slideX: -1, slideY: 1 }, 'Mute', 'Nose'],
     ];
-    for (const [slide, regular, goofy] of slides) {
+    for (const [flip, slide, regular, goofy] of slides) {
       for (const [stance, name] of [[1, regular], [-1, goofy]] as const) {
-        const { session, landing } = jump(({ rider }) => (rider.flight && rider.flight.left > 0.75 ? { flip: true, ...slide } : {}), { stance, big: 2 });
-        const [trick] = session.tally.tricks;
-        expect(trick?.grab).toBe(name);
-        expect(landing).not.toBe('crash');
+        // The thumb takes a moment to get there, and does not stay all the way out.
+        const { session, landing } = jump(({ rider: { flight } }) => {
+          if (!flight || flight.left < 0.6 || flight.over > Math.PI * 2 - 1.1) return {};
+          const far = Math.min(1, flight.time / 0.2) * (flight.time > 0.6 ? 0.3 : 1);
+          return { hold: true, slideX: (slide.slideX ?? 0) * far, slideY: (slide.slideY ?? 0) * far };
+        }, { stance, big: 2 });
+        expect(session.tally.tricks.map((trick) => trick.name)).toEqual([flip + name]);
+        expect(landing).toBe('perfect');
       }
     }
+  });
+
+  it('grabs in a spin without a flip', () => {
+    const spin = jump(({ rider }) => (rider.flight ? { hold: rider.flight.left > 0.6, slideX: -1, ...spins(3)({ rider } as Session) } : {}), { big: 2 });
+    expect(spin.session.tally.tricks[0]!.name).toBe('Backside 540 Method');
+    expect(spin.landing).toBe('perfect');
+  });
+
+  it('asks for more on harder runs', () => {
+    // The same flip, let go with a little less than a third of the turn to go, in the same words on each run.
+    const soon = (id: string): Landing => jump(({ rider }) => ({ hold: flying(rider) && rider.flight!.over < Math.PI * 2 - 1.55, slideY: -1 }), { id, big: 0, speed: 24 }).landing;
+    expect(soon('first-chair')).toBe('perfect');
+    expect(soon('last-light')).not.toBe('perfect');
+    // Let go much too early, nobody brings the rider round any more.
+    const early = ({ rider }: Session): Partial<Input> => ({ hold: flying(rider) && rider.flight!.left < 1.4 && rider.flight!.left > 0.85, slideY: -1 });
+    expect(jump(early, { id: 'ridge-line', big: 0, speed: 21 }).landing).toMatch(/shaky|crash/);
   });
 
   it('lands without a trick when nobody does anything', () => {
@@ -302,7 +401,7 @@ describe('what stands in the way', () => {
 
   it('goes on when a picture takes very long', () => {
     const session = dropped('first-chair');
-    for (let i = 0; i < 100; i += 1) stepSession(session, { steer: 0.2, flip: i % 9 === 0, slideX: 0, slideY: 0 }, 0.1);
+    for (let i = 0; i < 100; i += 1) stepSession(session, { steer: 0.2, hold: i % 9 === 0, slideX: 0, slideY: 0 }, 0.1);
     expect(Number.isFinite(session.rider.x + session.rider.y + session.rider.z)).toBe(true);
     expect(session.rider.y).toBeGreaterThan(60);
   });

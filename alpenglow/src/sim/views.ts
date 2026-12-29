@@ -51,10 +51,23 @@ export function gearView(ground: Ground, x: number, y: number, z: number, time: 
   return lookAt(ground, x, y, z + 1.75, angle, 5.3 * farther(0.05, covered, 0.4), -0.55, 50, lookLower(50, 0.05, covered));
 }
 
-/** The rider after the finish, when there is no jump to look at again. */
-export function finishView(ground: Ground, x: number, y: number, z: number, time: number, sunRight: boolean, covered: number): View {
-  const angle = (sunRight ? 1 : -1) * (0.7 + 0.5 * Math.sin(time * 0.16));
+/** The rider after the finish, behind the results, from the side to which their chest is open. */
+export function finishView(ground: Ground, x: number, y: number, z: number, time: number, stance: number, covered: number): View {
+  const angle = stance * (1.2 + 0.4 * Math.sin(time * 0.16));
   return lookAt(ground, x, y, z + 0.86, angle, 5.2 * farther(0.08, covered, 0.42), 0.25, 50, lookLower(50, 0.08, covered));
+}
+
+/** From one view into another one round what stands between them, `t` from 0 to 1: the eye keeps its distance from `x`, `y`. */
+export function swing(ground: Ground, a: View, b: View, x: number, y: number, t: number): View {
+  const s = clamp(t, 0, 1);
+  const soft = s * s * (3 - 2 * s);
+  const [from, to] = [Math.atan2(a.x - x, a.y - y), Math.atan2(b.x - x, b.y - y)];
+  const angle = from + wrapAngle(to - from) * soft;
+  const away = mix(Math.hypot(a.x - x, a.y - y), Math.hypot(b.x - x, b.y - y), soft);
+  const [eyeX, eyeY] = [x + Math.sin(angle) * away, y + Math.cos(angle) * away];
+  // Up over the panel first: what is looked at is hidden behind it until then.
+  const view = { ...between(a, b, t), pitch: between(a, b, t * 2.6).pitch };
+  return { ...view, x: eyeX, y: eyeY, z: Math.max(mix(a.z, b.z, soft), heightAt(ground, eyeX, eyeY) + 0.55), yaw: a.yaw + wrapAngle(b.yaw - a.yaw) * soft };
 }
 
 /** From one view into another one, `t` from 0 to 1. */

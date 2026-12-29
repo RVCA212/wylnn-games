@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { distance } from '../src/sim/aim';
-import { aboveView, direct, headingOf, newDirector, onScreen, pick, type Angle, type View } from '../src/sim/camera';
+import { aboveView, direct, headingOf, mirrorView, newDirector, newMirror, onScreen, pick, type Angle, type Fitting, type View } from '../src/sim/camera';
 import { newPlay, setTarget, skipIntro, step, tap, type Play } from '../src/sim/play';
 import { newRound } from '../src/sim/round';
 import { DISPLAY_LAG } from '../src/sim/meter';
@@ -164,5 +164,34 @@ describe('the camera', () => {
     }
     expect(seenLanding).toBe(true);
     expect(seenFollow).toBe(true);
+  });
+
+  it('shows the part of the outfit that the player picks in what the panel leaves free, from all sides', () => {
+    const { tee } = land.course.holes[10]!;
+    const ground = land.heightAt(tee.x, tee.z);
+    /** From where to where on the golfer has to be seen for each. */
+    const seen: Record<Fitting, readonly [number, number]> = { hat: [1.4, 1.79], top: [1, 1.5], legs: [0.02, 1.79], shoes: [0.02, 0.5] };
+    const mirror = newMirror();
+    const view = { ...newDirector().view };
+    // A tall phone, and a small one with half of it covered.
+    for (const [aspect, band] of [[390 / 844, { top: 0.07, bottom: 0.45 }], [320 / 568, { top: 0.1, bottom: 0.6 }]] as const) {
+      for (const [part, [low, high]] of Object.entries(seen) as Array<[Fitting, readonly [number, number]]>) {
+        mirror.part = part;
+        for (let i = 0; i < 120; i += 1) mirrorView(mirror, land, tee, 1, band, FRAME, view);
+        for (mirror.turn = -3; mirror.turn < 3; mirror.turn += 0.5) {
+          mirrorView(mirror, land, tee, 1, band, FRAME, view);
+          expect(view.y - floor(view.x, view.z)).toBeGreaterThan(0.2);
+          for (const height of [low, high]) {
+            const at = onScreen(view, aspect, tee.x, ground + height, tee.z);
+            expect(at.ahead).toBeGreaterThan(0);
+            expect(Math.abs(at.x)).toBeLessThan(0.1);
+            // From the bottom of the picture, 0, to its top, 1.
+            const up = at.y / 2 + 0.5;
+            expect(up, `${part} ${height}`).toBeGreaterThan(band.bottom);
+            expect(up, `${part} ${height}`).toBeLessThan(1 - band.top);
+          }
+        }
+      }
+    }
   });
 });

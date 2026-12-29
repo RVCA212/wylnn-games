@@ -38,7 +38,7 @@ export interface Screen {
   present(): void;
 }
 
-/** What there is to see of a ride, or of a replay of it. */
+/** What there is to see of a ride. */
 export interface Shown {
   pose: Pose;
   body: Body;

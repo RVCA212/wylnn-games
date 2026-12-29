@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { newOutfit } from '../src/golfer/outfit';
 import { newPlay, skipIntro } from '../src/sim/play';
 import { finishShot, newRound, nextHole, type Round } from '../src/sim/round';
 import { bestKey, holesFor, newSave, readRound, readSave, recordRound, setupFor } from '../src/sim/save';
@@ -26,6 +27,7 @@ describe('save data', () => {
     const save = newSave();
     save.settings = { units: 'metres', sound: false, level: 'tour', weather: 'any', holes: 'full', habit: 0.012, lessons: 14 };
     save.bests[bestKey('full', 'tour')] = { strokes: 74, par: 72 };
+    save.outfit = { hat: 'bucket', hatDye: 'sand', top: 'argyle', topDye: 'sea', legs: 'shorts', legsDye: 'pink', shoesDye: 'black' };
     save.rounds = 5;
     save.playing = 'back';
     expect(readSave(stored(save))).toEqual(save);
@@ -34,6 +36,15 @@ describe('save data', () => {
     odd.bests['__proto__x'] = { strokes: 1, par: 1 };
     odd.bests[bestKey('front', 'pro')] = { strokes: -4, par: 36 };
     expect(Object.keys(readSave(odd).bests)).toEqual([bestKey('full', 'tour')]);
+  });
+
+  it('dresses the golfer as before, and leaves out clothes that do not exist', () => {
+    // Save data from before there were outfits.
+    const { outfit: _, ...old } = stored(newSave()) as Record<string, unknown>;
+    expect(readSave(old).outfit).toEqual(newOutfit());
+    for (const raw of [null, 7, 'x', [], { hat: 'crown', hatDye: 3, top: null }]) expect(readSave({ outfit: raw }).outfit).toEqual(newOutfit());
+    // What can be read of an outfit is kept.
+    expect(readSave({ outfit: { hat: 'bucket', hatDye: 'plaid', legs: 'shorts' } }).outfit).toEqual({ ...newOutfit(), hat: 'bucket', legs: 'shorts' });
   });
 
   it('gives each kind of round its holes', () => {

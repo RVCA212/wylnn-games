@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ScrollViewInstance } from 'react-native';
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -47,6 +47,7 @@ const sans = Platform.select({ ios: 'System', android: 'sans-serif', default: 's
 const MAX_WIDTH = 500;
 const DAY_GAP = 3;
 const STRIP_PADDING = 4;
+const activate = Platform.OS === 'android' ? [{ name: 'activate' }] : undefined;
 
 export function Game() {
   const insets = useSafeAreaInsets();
@@ -94,6 +95,8 @@ export function Game() {
     [settings.autoCheck, puzzle, letters, marks],
   );
   const complete = schedule.map((item) => isSolved(item.puzzle, save.boards[item.dateKey] ?? empty));
+  // One digit per day: a string stays equal between key presses, so the day strip is not drawn again.
+  const solvedDays = complete.map(Number).join('');
   const allSolved = complete.every(Boolean);
   const nextDay = nextUnsolved(complete, dayIndex);
   const dateCaps = `${day.dayShort}, ${day.dateLabel}`.toUpperCase();
@@ -136,7 +139,12 @@ export function Game() {
     if (currentKey !== todayKey) setTodayKey(currentKey);
   }, [paused, todayKey]);
 
+  // Two quick key presses can arrive before the screen is drawn again, so typing reads the board from here.
+  const live = useRef({ letters, selection });
+  live.current = { letters, selection };
+
   function select(next: Selection) {
+    live.current.selection = next;
     setCursor({ dateKey: day.dateKey, selection: next });
   }
 
@@ -177,9 +185,14 @@ export function Game() {
     haptics.selection();
   }
 
+  const latestChooseDay = useRef(chooseDay);
+  latestChooseDay.current = chooseDay;
+  const chooseStripDay = useCallback((index: number) => latestChooseDay.current(index), []);
+
   function storeBoard(next: Letters, nextSelection: Selection, changed: number[], typedLetter?: string) {
     const wasSolved = solved;
     const nowSolved = isSolved(puzzle, next);
+    live.current.letters = next;
     setSave((previous) => ({ ...previous, boards: { ...previous.boards, [day.dateKey]: next } }));
     select(nextSelection);
     setMarks((previous) => previous.filter((cell) => !changed.includes(cell)));
@@ -194,29 +207,28 @@ export function Game() {
       setCelebrationId((id) => id + 1);
     } else if (typedLetter && !foundWord && theWord && isFilledRight(puzzle, theWord, next)) {
       setFeedback({ text: '🥚 Word of the Day found!' });
-      haptics.notify('success');
-      return;
-    } else if (settings.autoCheck && typedLetter) {
-      const tile = puzzle.tiles[changed[0]!];
-      if (tile && tile.answer !== typedLetter) {
-        haptics.notify('warning');
-        return;
-      }
     }
-    haptics.selection();
   }
 
+  // The keyboard does not vibrate.
   function type(letter: string) {
-    if (paused || solved || !ready) return;
+    const { letters, selection } = live.current;
+    if (paused || !ready || isSolved(puzzle, letters)) return;
     const next = { ...letters, [selection.cell]: letter };
     storeBoard(next, advance(puzzle, selection, next), [selection.cell], letter);
   }
 
   function backspace() {
-    if (paused || solved || !ready) return;
+    const { letters, selection } = live.current;
+    if (paused || !ready || isSolved(puzzle, letters)) return;
     const next = erase(selection, letters);
     storeBoard(next.letters, next.selection, [next.selection.cell]);
   }
+
+  const latestKeys = useRef({ type, backspace });
+  latestKeys.current = { type, backspace };
+  const typeKey = useCallback((letter: string) => latestKeys.current.type(letter), []);
+  const eraseKey = useCallback(() => latestKeys.current.backspace(), []);
 
   function hint(wholeWord: boolean) {
     if (paused || solved || !ready) return;
@@ -232,6 +244,7 @@ export function Game() {
       revealed: { ...previous.revealed, [day.dateKey]: [...new Set([...(previous.revealed[day.dateKey] ?? []), ...next.cells])] },
     }));
     storeBoard(next.letters, advance(puzzle, { entry: selection.entry, cell: last }, next.letters), next.cells);
+    haptics.selection();
   }
 
   function open(next: Overlay) {
@@ -318,8 +331,8 @@ export function Game() {
           </Pressable>
         </View>
 
-        <DayStrip schedule={schedule} dayIndex={dayIndex} complete={complete} width={contentWidth} compact={compact} disabled={!ready}
-          styles={styles} onChoose={chooseDay} />
+        <DayStrip schedule={schedule} dayIndex={dayIndex} solvedDays={solvedDays} width={contentWidth} compact={compact} disabled={!ready}
+          styles={styles} onChoose={chooseStripDay} />
 
         <View style={styles.body} onLayout={(event) => setBodyHeight(event.nativeEvent.layout.height)}>
           <ScrollView key={ready ? day.dateKey : 'loading'} style={styles.puzzleScroll} showsVerticalScrollIndicator={false} alwaysBounceVertical={false} contentContainerStyle={[styles.bodyContent, { paddingHorizontal: side }, compact && styles.bodyCompact]}>
@@ -396,7 +409,7 @@ export function Game() {
           )}
         </View>
 
-        {!solved && <Keyboard compact={compact} onLetter={type} onErase={backspace} styles={styles} />}
+        {!solved && <Keyboard compact={compact} onLetter={typeKey} onErase={eraseKey} styles={styles} />}
       </View>
 
       {celebrationId > 0 && (
@@ -642,9 +655,9 @@ function StatusLine({ meta, today, message, styles }: { meta: string; today: boo
   );
 }
 
-/** Every available day in a row that scrolls sideways, with today at the right end. */
-function DayStrip({ schedule, dayIndex, complete, width, compact, disabled, styles, onChoose }: {
-  schedule: ScheduledDay[]; dayIndex: number; complete: boolean[]; width: number; compact: boolean; disabled: boolean; styles: Styles;
+/** Every available day in a row that scrolls sideways, with today at the right end. Memoized, so typing does not draw it again. */
+const DayStrip = memo(function DayStrip({ schedule, dayIndex, solvedDays, width, compact, disabled, styles, onChoose }: {
+  schedule: ScheduledDay[]; dayIndex: number; solvedDays: string; width: number; compact: boolean; disabled: boolean; styles: Styles;
   onChoose: (index: number) => void;
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
@@ -668,7 +681,7 @@ function DayStrip({ schedule, dayIndex, complete, width, compact, disabled, styl
         accessibilityRole="tablist" contentContainerStyle={styles.dayRow}>
         {schedule.map((item, index) => {
           const active = index === dayIndex;
-          const done = complete[index] ?? false;
+          const done = solvedDays[index] === '1';
           return (
             <Pressable key={item.dateKey} testID={`day-${item.dateKey}`} accessibilityRole="tab"
               accessibilityState={{ selected: active, disabled }}
@@ -702,7 +715,7 @@ function DayStrip({ schedule, dayIndex, complete, width, compact, disabled, styl
       </ScrollView>
     </View>
   );
-}
+});
 
 function WordCard({ word, styles }: { word: WordOfTheDay; styles: Styles }) {
   return (
@@ -738,7 +751,8 @@ function SmallButton({ label, onPress, styles }: { label: string; onPress: () =>
   );
 }
 
-function Keyboard({ compact, onLetter, onErase, styles }: {
+/** Memoized, so typing only redraws the key that is touched. */
+const Keyboard = memo(function Keyboard({ compact, onLetter, onErase, styles }: {
   compact: boolean; onLetter: (letter: string) => void; onErase: () => void; styles: Styles;
 }) {
   const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
@@ -753,18 +767,24 @@ function Keyboard({ compact, onLetter, onErase, styles }: {
       ))}
     </View>
   );
-}
+});
 
+/**
+ * Types as soon as a finger lands. Not a Pressable: that waits for the finger to lift, and ignores a second
+ * thumb while the first one is still down.
+ */
 function Key({ label, name, onPress, action, styles }: {
   label: string; name?: string; onPress: () => void; action?: boolean; styles: Styles;
 }) {
+  const [pressed, setPressed] = useState(false);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={name ?? label} testID={action ? undefined : `key-${label}`} onPress={onPress}
-      style={({ pressed }) => [styles.key, action && styles.keyAction, pressed && styles.keyPressed]}>
-      {({ pressed }) => (
-        <Text allowFontScaling={false} style={[styles.keyLabel, action && styles.keyActionLabel, pressed && styles.tileCurrentText]}>{label}</Text>
-      )}
-    </Pressable>
+    <View accessible accessibilityRole="button" accessibilityLabel={name ?? label} testID={action ? undefined : `key-${label}`}
+      // TalkBack sends an action instead of a touch. VoiceOver sends a touch.
+      accessibilityActions={activate} onAccessibilityAction={onPress}
+      onTouchStart={() => { setPressed(true); onPress(); }} onTouchEnd={() => setPressed(false)} onTouchCancel={() => setPressed(false)}
+      style={[styles.key, action && styles.keyAction, pressed && styles.keyPressed]}>
+      <Text allowFontScaling={false} style={[styles.keyLabel, action && styles.keyActionLabel, pressed && styles.tileCurrentText]}>{label}</Text>
+    </View>
   );
 }
 

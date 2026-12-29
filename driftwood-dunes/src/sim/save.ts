@@ -6,6 +6,7 @@
  * at all. Everything here reads it with care: what does not fit is left out, and the game goes on.
  */
 import type { Land } from '../course/land';
+import { newOutfit, readOutfit, type Outfit } from '../golfer/outfit';
 import { LEVELS, type Level } from './clubs';
 import { nextHole, totals, type Card, type Round, type Setup } from './round';
 import { WEATHERS, type Weather } from './weather';
@@ -42,6 +43,7 @@ export interface Best {
 
 export interface Save {
   settings: Settings;
+  outfit: Outfit;
   /** The best round for each kind of round and level. */
   bests: Record<string, Best>;
   rounds: number;
@@ -53,7 +55,7 @@ export interface Save {
 export const FIRST_HABIT = 0.03;
 
 export function newSave(): Save {
-  return { settings: { units: 'yards', sound: true, level: 'casual', weather: 'breeze', holes: 'front', habit: FIRST_HABIT, lessons: 0 }, bests: {}, rounds: 0, playing: 'front' };
+  return { settings: { units: 'yards', sound: true, level: 'casual', weather: 'breeze', holes: 'front', habit: FIRST_HABIT, lessons: 0 }, outfit: newOutfit(), bests: {}, rounds: 0, playing: 'front' };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -76,6 +78,7 @@ export function readSave(raw: unknown): Save {
     if (isNumber(settings.habit)) save.settings.habit = Math.max(-0.05, Math.min(0.05, settings.habit));
     if (isCount(settings.lessons, 1e6)) save.settings.lessons = settings.lessons;
   }
+  save.outfit = readOutfit(raw.outfit);
   if (isRecord(raw.bests)) {
     for (const holes of HOLES) {
       for (const level of LEVELS) {
