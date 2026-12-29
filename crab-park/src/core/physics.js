@@ -301,6 +301,7 @@ export class Physics {
 
   // ------------------------------------------------------------------ one step
   step(dt) {
+    this.dt = dt;
     this.#bumps(dt);
     this.#muscles(dt);
     this.#inwards(dt);
@@ -1025,7 +1026,7 @@ export class Physics {
               j.held[e[q]] = p * back > 0 ? 1 : 0;
               t += p * p;
             }
-            j.limitNm = LIMIT * Math.sqrt(t);
+            j.limitNm = (LIMIT * Math.sqrt(t)) / this.dt;
             e.length = 0;
           }
         }

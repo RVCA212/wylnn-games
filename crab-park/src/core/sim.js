@@ -11,6 +11,10 @@ import { TrickTracker } from './tricks.js';
 /** The phone's JavaScript has no structuredClone. */
 const copy = (o) => JSON.parse(JSON.stringify(o));
 
+/**
+ * Steps a second of the physics. The original always takes the fine ones. Here a phone has to do all of it without a compiler, so it takes
+ * half as many while he just glides or flies, and the fine ones where it matters: on rails, in landings, in throws and under heavy load.
+ */
 export const HZ = 480,
   DT = 1 / HZ,
   CTRL = 4;
@@ -69,7 +73,7 @@ export class Sim {
   }
 
   respawn(sp = this.spawn) {
-    this.tickN = 0; // styringen skal køre før første fysikskridt
+    this.tickN = this.left = 0; // styringen skal køre før første fysikskridt
     this.spawn = sp;
     const c = this.ctrl,
       r = this.rider,
@@ -135,17 +139,38 @@ export class Sim {
       c = this.ctrl;
     r.read();
     r.momentum();
-    r.contactForces(DT, this.tw);
-    if (this.tickN++ % CTRL === 0) {
+    const tick = !this.left;
+    if (tick) {
+      this.left = this.fine || this.#delicate() ? CTRL : CTRL / 2;
+      this.dt = CTRL / HZ / this.left;
+    }
+    const dt = this.dt;
+    this.left--;
+    r.contactForces(dt, this.tw);
+    if (tick) {
       c.tick(DT * CTRL, this.input);
       this.tricks.tick(DT * CTRL);
       if (!c.crashed) this.#obstacles();
       else this.#crashStep();
-      if ((this.tickN & 63) === 1) this.phys.setGravity(this.tw.gravity);
+      if ((this.tickN++ & 15) === 0) this.phys.setGravity(this.tw.gravity);
     }
-    c.assist(DT);
-    this.phys.step(DT);
-    this.time += DT;
+    c.assist(dt);
+    this.phys.step(dt);
+    this.time += dt;
+  }
+  /** Does the next moment need the fine steps? */
+  #delicate() {
+    const r = this.rider,
+      c = this.ctrl;
+    if (c.crashed) return false;
+    if (r.Fn > 1.35 * r.total * this.tw.gravity || c.throwing || r.railN > 0) return true;
+    const h = Math.min(r.skis[0].high, r.skis[r.skis.length - 1].high);
+    if (h > 0.12 && h < 0.35 - 0.05 * r.vcom.y) return true;
+    if (h > 3) return false;
+    const s = -r.com.z,
+      { x } = r.com;
+    for (const l of this.terrain.rails) if (s > l.smin - 2 && s < l.smax + 1.5 && x > l.xmin - 1 && x < l.xmax + 1) return true;
+    return false;
   }
   /** Rammer kroppen et træ eller en mast med fart på, er turen slut. Selve sammenstødet klarer physics.js. */
   #obstacles() {
@@ -166,7 +191,7 @@ export class Sim {
       for (let i = 0; i < r.skis.length; i++) {
         const s = r.skis[i];
         if (s.released || r.gear === 'board') continue;
-        const f = r.joints[i ? 'ankleR' : 'ankleL'].c.limitNm / DT;
+        const f = r.joints[i ? 'ankleR' : 'ankleL'].c.limitNm;
         if (f > 260 && c.speed > 5) if (r.release(i)) this.emit('release', { ski: i });
       }
   }
@@ -176,9 +201,12 @@ export class Sim {
     if (input) this.input = input;
     this.acc += Math.min(dt, 0.1) * (this.tw.timeScale ?? 1);
     let n = 0;
-    while (this.acc >= DT) {
+    // a step is taken when its whole time has gone by, and how long it is, is known only after the last one
+    for (;;) {
+      const next = this.left ? this.dt : CTRL / HZ / 2;
+      if (this.acc < next) break;
       this.step();
-      this.acc -= DT;
+      this.acc -= this.dt;
       n++;
     }
     return n;

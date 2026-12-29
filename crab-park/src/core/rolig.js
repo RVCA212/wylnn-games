@@ -79,6 +79,7 @@ function paaStedet(sim, v, n, pres) {
     ned = pres / HZ, // på et løbebånd krummer sneen ikke, så trykket lægges til som ekstra vægt
     maal = n.y + pres / sim.tw.gravity; // det tryk, sneen skal ende med at give ham
   sim.input = emptyInput(); // man trykker ofte △, mens man stadig bremser eller vrider sig fra forsøget før
+  sim.fine = true;
   for (let i = 1, ro = 0, slut = false; !slut && !c.crashed; i++) {
     sim.step();
     ro = Math.abs(c.load - maal) < 0.06 ? ro + 1 : 0;
@@ -108,7 +109,8 @@ function paaStedet(sim, v, n, pres) {
   r.read();
   r.momentum();
   sim.time = tid;
-  sim.tickN = 0;
+  sim.tickN = sim.left = 0;
+  sim.fine = false;
   c.yawRate = sving; // ellers læner han sig ind i et sving, der ikke er begyndt, og vælter ved høj tyngde
   // Er stedet umuligt at stå på, falder han, når turen begynder. Så kommer beskeden om styrtet også.
   c.crashed = false;
