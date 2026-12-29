@@ -280,6 +280,7 @@ export class Rider {
             N: 0,
             d: 0,
             slip: 0,
+            skip: 0,
             px: 0,
             py: 0,
             pz: 0,
@@ -306,6 +307,7 @@ export class Rider {
             N: 0,
             d: 0,
             slip: 0,
+            skip: 0,
             px: 0,
             py: 0,
             pz: 0,
@@ -515,9 +517,11 @@ export class Rider {
         ski = this.skis[c.ski];
       c.N = 0;
       c.pw = 0;
-      if (ski.high > 2.2) {
+      // `skip`: how many steps this point surely stays clear of the snow
+      if (ski.high > 2.2 || c.skip > 0) {
         c.b = 0;
         c.slip = 0;
+        if (c.skip > 0) c.skip--;
         continue;
       }
       const i = c.seg,
@@ -537,6 +541,8 @@ export class Rider {
         dep = (S.h - py) * ny,
         pow = Math.abs(px) > terrain.half + 1 && !S.k ? terrain.powder(px, pz) : 0;
       if (dep <= 0 && dep + pow <= 0) {
+        const gap = -dep - pow;
+        if (gap > 0.16) c.skip = Math.min(12, Math.floor(gap / 0.08) - 1);
         c.b = 0;
         c.slip = 0;
         continue;
@@ -944,6 +950,7 @@ export class Rider {
 
   /** Anbringer hele rytteren i en stilling: fodramme (p, q) og fælles hastighed. */
   place(pose, p, q, v) {
+    for (const c of this.contacts) c.skip = 0;
     const w = V(0, 0, 0),
       qq = new Quaternion(),
       { phys } = this;

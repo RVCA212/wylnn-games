@@ -138,6 +138,7 @@ export class Physics {
       goal: [0, 0, 0, 1],
       frame: [frame.x, frame.y, frame.z, frame.w],
       lim: [side, bend, twist],
+      tan: [side, bend, twist].map((a) => (a < Math.PI ? Math.tan(a / 2) : 1e9)),
       ends: [],
       held: [0, 0, 0],
     });
@@ -324,8 +325,14 @@ export class Physics {
         b = p * 3,
         m = i * 9,
         l = p * 9,
-        [x1, y1, z1] = j.p1,
-        [x2, y2, z2] = j.p2;
+        p1 = j.p1,
+        p2 = j.p2,
+        x1 = p1[0],
+        y1 = p1[1],
+        z1 = p1[2],
+        x2 = p2[0],
+        y2 = p2[1],
+        z2 = p2[2];
       rc[a] = R[m] * x2 + R[m + 1] * y2 + R[m + 2] * z2;
       rc[a + 1] = R[m + 3] * x2 + R[m + 4] * y2 + R[m + 5] * z2;
       rc[a + 2] = R[m + 6] * x2 + R[m + 7] * y2 + R[m + 8] * z2;
@@ -404,7 +411,11 @@ export class Physics {
         continue;
       }
       // Ball joint. The way to the goal, as an axis in the first body: q_rel⁻¹ and goal
-      const [gx, gy, gz, gw] = j.goal;
+      const goal = j.goal,
+        gx = goal[0],
+        gy = goal[1],
+        gz = goal[2],
+        gw = goal[3];
       let ex = -gw * qx + gx * qw - gy * qz + gz * qy,
         ey = -gw * qy + gx * qz + gy * qw - gz * qx,
         ez = -gw * qz - gx * qy + gy * qx + gz * qw;
@@ -495,7 +506,11 @@ export class Physics {
           K[s + 5] += k * z * z;
         }
       // The ends of the joint, measured from the middle of its range: twist round -Y, bend round X, sidewards round -Z
-      const [fx, fy, fz, fw] = j.frame,
+      const frame = j.frame,
+        fx = frame[0],
+        fy = frame[1],
+        fz = frame[2],
+        fw = frame[3],
         px = fw * qx - fx * qw - fy * qz + fz * qy,
         py = fw * qy + fx * qz - fy * qw - fz * qx,
         pz = fw * qz - fx * qy + fy * qx - fz * qw,
@@ -509,6 +524,12 @@ export class Physics {
       j.limitNm = 0;
       let hit = 0;
       for (let q = 0; q < 3; q++) {
+        const T = j.tan[q];
+        // inside the range, seen without working out the angle
+        if (q === 2 ? pw > 0 && cx <= pw * T && cx >= -pw * T : q ? zz <= h * T && zz >= -h * T : yy <= h * T && yy >= -h * T) {
+          j.held[q] = 0;
+          continue;
+        }
         let A = q === 0 ? 2 * Math.atan2(yy, h) : q === 1 ? 2 * Math.atan2(zz, h) : 2 * Math.atan2(cx, pw);
         if (A > Math.PI) A -= 2 * Math.PI;
         else if (A < -Math.PI) A += 2 * Math.PI;
@@ -1325,8 +1346,14 @@ export class Physics {
           // the joint decides where the body is, so nothing can come apart
           const p = j.a * 3,
             l = j.a * 9,
-            [x1, y1, z1] = j.p1,
-            [x2, y2, z2] = j.p2;
+            p1 = j.p1,
+            p2 = j.p2,
+            x1 = p1[0],
+            y1 = p1[1],
+            z1 = p1[2],
+            x2 = p2[0],
+            y2 = p2[1],
+            z2 = p2[2];
           x = pos[p] + R[l] * x1 + R[l + 1] * y1 + R[l + 2] * z1 - a0 * x2 - a1 * y2 - a2 * z2;
           y = pos[p + 1] + R[l + 3] * x1 + R[l + 4] * y1 + R[l + 5] * z1 - a3 * x2 - a4 * y2 - a5 * z2;
           z = pos[p + 2] + R[l + 6] * x1 + R[l + 7] * y1 + R[l + 8] * z1 - a6 * x2 - a7 * y2 - a8 * z2;
@@ -1390,16 +1417,28 @@ export class Physics {
       this.tick = ((this.tick ?? 0) + 1) & 7;
       if (this.tick === 0 || !(this.clearance > -1e9)) this.clearance = pos[1] - terrain.height(X, Z);
       const low = this.clearance < 1.6,
-        rails = low || this.clearance < 4 ? terrain.rails.filter((r) => -Z > r.smin - 2 && -Z < r.smax + 2 && X > r.xmin - 2 && X < r.xmax + 2) : [],
         trees = terrain.obstacles;
+      let rails = null;
+      if (low || this.clearance < 4) {
+        const all = terrain.rails;
+        for (let k = 0; k < all.length; k++) {
+          const r = all[k];
+          if (-Z > r.smin - 2 && -Z < r.smax + 2 && X > r.xmin - 2 && X < r.xmax + 2) (rails ??= []).push(r);
+        }
+      }
       let tree = null;
       if (this.tick === 0) {
         this.trees = null;
         for (const o of trees) if (Math.abs(o.z - Z) < 4 && Math.abs(o.x - X) < 4) (this.trees ??= []).push(o);
       }
       tree = this.trees;
-      if (low || rails.length || tree)
-        for (const q of balls) {
+      if (low || rails || tree)
+        for (let k = 0; k < balls.length; k++) {
+          const q = balls[k];
+          if (!rails && !tree && q.skip > 0) {
+            q.skip--;
+            continue;
+          }
           const i = q.i,
             a = i * 3,
             m = i * 9,
@@ -1419,7 +1458,7 @@ export class Physics {
               } else q.skip = Math.min(20, Math.floor(gap / 0.06));
             }
           }
-          if (rails.length && !q.free) for (const l of rails) this.#rail(l, q, i, x, y, z, r, dt);
+          if (rails && !q.free) for (const l of rails) this.#rail(l, q, i, x, y, z, r, dt);
           if (tree)
             for (const o of tree) {
               const dx = x - o.x,
@@ -1430,7 +1469,8 @@ export class Physics {
             }
         }
     }
-    for (const [a, b] of this.pairs) this.#pair(a, b, dt);
+    const { pairs } = this;
+    for (let k = 0; k < pairs.length; k++) this.#pair(pairs[k][0], pairs[k][1], dt);
   }
   /** A rail is a row of hard boxes, a little under the line that the skis run on. */
   #rail(l, q, i, x, y, z, r, dt) {
