@@ -96,7 +96,7 @@ world.course.traverse((o) => {
   }
   if (kind === 'print') {
     const { p, n, idx } = placed(o), uv = o.geometry.attributes.uv, ex = [];
-    for (let i = 0; i < uv.count; i++) ex.push(...uvOn(o.material.name, uv.getX(i), uv.getY(i)), o.material.color, 0);
+    for (let i = 0; i < uv.count; i++) ex.push(...uvOn(o.material.name, uv.getX(i), 1 - uv.getY(i)), o.material.color, 0);
     return add('print', p, n, null, idx, ex);
   }
   if (kind === 'picture' || kinds.length > 1) {

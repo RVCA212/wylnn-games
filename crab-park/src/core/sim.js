@@ -163,13 +163,13 @@ export class Sim {
     const r = this.rider,
       c = this.ctrl;
     if (c.crashed) return false;
-    if (r.Fn > 1.35 * r.total * this.tw.gravity || c.throwing || r.railN > 0) return true;
+    if (r.Fn > 1.35 * r.total * this.tw.gravity || c.throwing || r.railN > 0 || r.grab[0] || r.grab[1] || c.reach[0] > 0 || c.reach[1] > 0 || c.fold > 0.25) return true;
     const h = Math.min(r.skis[0].high, r.skis[r.skis.length - 1].high);
-    if (h > 0.12 && h < 0.35 - 0.05 * r.vcom.y) return true;
+    if (h > 0.12 && h < 0.45 - 0.09 * r.vcom.y) return true;
     if (h > 3) return false;
     const s = -r.com.z,
       { x } = r.com;
-    for (const l of this.terrain.rails) if (s > l.smin - 2 && s < l.smax + 1.5 && x > l.xmin - 1 && x < l.xmax + 1) return true;
+    for (const l of this.terrain.rails) if (s > l.smin - 2 && s < l.smax + 1.5 && x > l.xmin - 1.4 && x < l.xmax + 1.4) return true;
     return false;
   }
   /** Rammer kroppen et træ eller en mast med fart på, er turen slut. Selve sammenstødet klarer physics.js. */
