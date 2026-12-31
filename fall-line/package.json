@@ -1,6 +1,6 @@
 {
   "name": "fall-line",
-  "version": "3.0.0",
+  "version": "3.5.1",
   "private": true,
   "description": "Wylnn game: downhill skiing in 3D with three.js. One slope with three ways down, one clock: dive through the trees, fly the ramps or the cliffs, and beat your own ghost.",
   "license": "MIT",

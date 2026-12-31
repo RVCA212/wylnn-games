@@ -7,8 +7,8 @@
 import { through, type Points } from './curve';
 import { clamp, step } from '../math/numbers';
 
-/** `E` is only a line on the edge of a cliff: the drop is the jump. `S` is a hump in the woods, and `L` a ramp that one sees from far away. */
-export type Size = 'E' | 'S' | 'L';
+/** `E` is only a line on the edge of a cliff: the drop is the jump. `M` is a crooked kicker in the wood, and `L` a ramp that one sees from far away. */
+export type Size = 'E' | 'M' | 'L';
 
 /** The jumps that are built of snow: an arc of `radius`, `long` metres along, and `half` as wide as it is. */
 export interface Kicker {
@@ -20,12 +20,14 @@ export interface Kicker {
   gap: number;
   landing: number;
   steep: number;
+  /** Its sides go down to the snow over so many metres. Short ones are walls, long ones are the shoulders of a mound. */
+  soft: number;
 }
 
 export const KICKERS: Record<Size, Kicker> = {
-  E: { long: 5, radius: 400, half: 13, flat: 0, gap: 0, landing: 0, steep: 0 },
-  S: { long: 8, radius: 96, half: 4.6, flat: 4, gap: 24, landing: 26, steep: 2 },
-  L: { long: 26, radius: 84, half: 7, flat: 13, gap: 56, landing: 58, steep: 2 },
+  E: { long: 5, radius: 400, half: 13, flat: 0, gap: 0, landing: 0, steep: 0, soft: 0.9 },
+  M: { long: 15, radius: 95, half: 3.8, flat: 5, gap: 24, landing: 30, steep: 2, soft: 2.3 },
+  L: { long: 26, radius: 84, half: 7, flat: 13, gap: 56, landing: 58, steep: 2, soft: 0.9 },
 };
 
 export interface Jump {
@@ -35,6 +37,12 @@ export interface Jump {
   size: Size;
   /** The number of a cut. Without it: on the middle run. */
   cut?: number;
+  /** So many degrees it points to the right of the way that it stands in. */
+  turn?: number;
+  /** Its lip is crooked: at its right end higher than in the middle by this share, and at its left end as much lower. */
+  tilt?: number;
+  /** Trees that stand just where they hurt: metres beyond the lip, and metres to the right of where it points. */
+  trees?: readonly (readonly [beyond: number, right: number])[];
 }
 
 /** A step of rock right across a cut, `drop` metres deep. The snow runs flatter to its edge, and steeper away from its foot. */
@@ -51,7 +59,7 @@ export interface Cut {
   way: Points;
   /** Half of its width. */
   wide: Points;
-  /** Degrees downhill, without what jumps and cliffs add. It is made a little steeper or flatter all along, so that it comes out as deep as the middle run does. */
+  /** Degrees downhill, without what jumps and cliffs add. It is made a little steeper or flatter all along, so that it comes out as deep as the middle run does where it meets it. */
   fall: Points;
   /** How much the air holds one back: an open run lies in the wind. */
   wind: number;
@@ -59,12 +67,15 @@ export interface Cut {
   groomed: boolean;
 }
 
-/** Trees stand in the middle run. Two lines wind through them, `swing` metres to each side of its middle, and cross every half `beat` metres. So one is always about to choose between left and right. */
+/**
+ * Trees stand in the middle run. Two lines wind through them: one lies `swing` metres to the right of its middle, the other as far to
+ * the left. Where that is nothing, at both ends and at the jumps, they are one, and where it changes its sign they cross. So one is
+ * mostly about to choose between left and right.
+ */
 export interface Glade {
   from: number;
   to: number;
-  swing: number;
-  beat: number;
+  swing: Points;
   /** The trees keep the wind off. */
   wind: number;
 }
@@ -102,6 +113,8 @@ export interface RunPlan {
   wide: Points;
   /** How much its sides rise: metres for each square metre from its middle. */
   bowl: Points;
+  /** How much it leans to one side: metres up for each metre to the right. */
+  camber: Points;
   /** Where the machines have been on it, 0 to 1. */
   groomed: Points;
   glade: Glade;
@@ -123,59 +136,63 @@ export interface RunPlan {
 
 /**
  * The mountain. From an open shoulder over the clouds the slope tips into a deep wood, and there are three ways through it: straight
- * on between the trees, to the left over three great ramps of snow, and to the right down three steps of rock. Under the wood
- * all of them come together on an open face, and the finish lies at its foot.
+ * on between the trees and over two crooked kickers with more trees right behind them, to the left round the bends of a groomed run with two great ramps of
+ * snow, and to the right down three steps of rock. Under the wood all of them come together on an open face, and the finish lies
+ * at its foot.
  */
 export const RUN: RunPlan = {
-  id: 'evergreen',
+  id: 'evergreen-3',
   name: 'Evergreen',
   middle: 'The Trees',
   seed: 31,
   long: 1100,
-  way: [[0, 0], [160, 0], [330, 2.5], [520, -2.5], [700, 2.5], [880, 0], [1100, 0]],
+  way: [[0, 0], [150, 0], [196, 1.5], [272, -7], [364, 7.5], [476, -9], [564, 5], [658, -8], [748, 3], [806, 0], [880, 0], [1100, 0]],
   fall: [
-    [-40, 1], [-8, 5], [8, 23], [40, 27], [100, 24], [150, 20], [210, 22], [330, 20.5], [430, 23], [540, 20.5], [640, 23.5], [740, 20.5], [830, 22], [900, 24], [980, 22], [1040, 17],
-    [1102, 9], [1150, 1.5], [1210, -2],
+    [-40, 1], [-8, 5], [8, 23], [40, 27], [100, 24], [150, 19.5], [205, 21.5], [290, 23.5], [365, 24.5], [440, 20], [500, 20.5], [570, 24.5], [650, 23], [720, 23.5], [790, 19.5],
+    [860, 22.5], [930, 25], [1000, 22], [1045, 17], [1102, 9], [1150, 1.5], [1210, -2],
   ],
-  wide: [[0, 9], [50, 17], [110, 28], [150, 27], [196, 16], [800, 16], [860, 23], [930, 27], [1010, 24], [1060, 17], [1100, 13], [1128, 20], [1160, 24]],
-  bowl: [[0, 0.0008], [160, 0.0008], [220, 0.004], [780, 0.004], [880, 0.0014], [1100, 0.0011], [1150, 0.0035]],
-  groomed: [[0, 1], [100, 1], [165, 0], [930, 0], [1010, 1]],
-  glade: { from: 188, to: 820, swing: 6, beat: 176, wind: 0.64 },
+  wide: [[0, 9], [50, 17], [110, 28], [150, 27], [196, 16], [880, 16], [940, 24], [985, 27], [1010, 24.5], [1060, 17], [1100, 13], [1128, 20], [1160, 24]],
+  bowl: [[0, 0.0008], [160, 0.0008], [220, 0.004], [840, 0.004], [930, 0.0014], [1100, 0.0011], [1150, 0.0035]],
+  camber: [[225, 0], [290, 0.2], [390, 0.22], [455, 0], [530, 0], [580, -0.22], [675, -0.24], [735, 0], [770, 0.12], [830, 0.12], [880, 0]],
+  groomed: [[0, 1], [100, 1], [165, 0], [960, 0], [1030, 1]],
+  glade: {
+    from: 188, to: 880, wind: 0.67,
+    swing: [[188, 0], [230, 5], [272, 0], [408, 0], [462, 4.4], [530, 0], [690, 0], [736, -4.4], [782, 0], [880, 0]],
+  },
   left: [[0, 0], [90, 0.1], [200, 0.5], [420, 0.6], [700, 0.45], [900, 0.5], [1100, 0.4]],
   right: [[0, 0.1], [90, 0.2], [200, 0.55], [420, 0.7], [700, 0.6], [900, 0.6], [1100, 0.4]],
   leftWoods: [[0, 0.5], [50, 0.7], [130, 0.95], [240, 1], [900, 1], [1000, 0.9], [1100, 0.85]],
   rightWoods: [[0, 0.55], [50, 0.75], [130, 0.95], [240, 1], [900, 1], [1000, 0.9], [1100, 0.85]],
   cuts: [
     {
-      name: 'The Ramps', groomed: true, wind: 1,
-      way: [[124, -9], [200, -36], [270, -57], [330, -62], [500, -62], [590, -68], [690, -68], [770, -54], [850, -24], [920, -7]],
-      wide: [[124, 13], [210, 12.5], [760, 13], [850, 13], [920, 15]],
-      fall: [[124, 22], [230, 24.5], [420, 24.5], [600, 24.5], [780, 24], [920, 23]],
+      name: 'The Ramps', groomed: true, wind: 0.94,
+      way: [[124, -9], [190, -29], [250, -54], [290, -62], [345, -64], [465, -64], [560, -43], [690, -78.5], [745, -67.5], [790, -57.3], [900, -32], [1010, -8]],
+      wide: [[124, 13], [210, 12.5], [470, 12.5], [540, 11], [700, 11], [770, 13], [900, 13], [1010, 15]],
+      fall: [[124, 22], [230, 23], [340, 24], [470, 23], [540, 19.5], [620, 21.5], [700, 25], [790, 24], [900, 23], [1010, 22]],
     },
     {
-      name: 'The Cliffs', groomed: false, wind: 1,
-      way: [[124, 9], [200, 36], [270, 56], [340, 62], [520, 60], [600, 66], [700, 66], [780, 52], [850, 25], [920, 7]],
-      wide: [[124, 13], [210, 12], [312, 12], [347, 8.2], [382, 12], [492, 12], [527, 8.2], [562, 12], [668, 12], [703, 8.2], [738, 12], [760, 12.5], [850, 12.5], [920, 15]],
-      fall: [[124, 22], [230, 20.5], [420, 19], [780, 19], [830, 21], [920, 22]],
+      name: 'The Cliffs', groomed: false, wind: 1.08,
+      way: [[124, 9], [200, 36], [270, 56], [340, 62], [520, 60], [600, 66], [700, 66], [800, 58], [900, 33], [1010, 8]],
+      wide: [[124, 13], [210, 12], [312, 12], [347, 8.2], [382, 12], [492, 12], [527, 8.2], [562, 12], [668, 12], [703, 8.2], [738, 12], [760, 12.5], [900, 12.5], [1010, 15]],
+      fall: [[124, 22], [230, 20.5], [420, 19], [780, 19], [840, 23], [900, 24.5], [1010, 22]],
     },
   ],
   jumps: [
-    { at: 364, side: 0, size: 'L', cut: 0 },
-    { at: 540, side: 0, size: 'L', cut: 0 },
-    { at: 716, side: 0, size: 'L', cut: 0 },
-    { at: 364, side: 0, size: 'S' },
-    { at: 628, side: 0, size: 'S' },
+    { at: 345, side: 0, size: 'L', cut: 0 },
+    { at: 790, side: 0, size: 'L', cut: 0 },
+    { at: 320, side: 0, size: 'M', turn: 3, tilt: 0.4, trees: [[-32, 6.9], [-46, -2.5], [9, -6.8], [24, 8], [57, -8.3], [59, -4.4], [61, -0.2], [58, 4.4], [55, 8.4]] },
+    { at: 610, side: 0, size: 'M', turn: -3, tilt: -0.5, trees: [[-32, -6.9], [-46, 2.5], [8, 6.8], [26, -8], [62, 8.6], [64, 4.7], [66, 0.5], [63, -4.1], [60, -8.1]] },
   ],
   cliffs: [{ at: 350, drop: 5.5, cut: 1 }, { at: 530, drop: 8, cut: 1 }, { at: 706, drop: 10.5, cut: 1 }],
-  rolls: [{ at: 84, long: 15, high: 1 }, { at: 936, long: 15, high: 1.3 }],
-  boulders: [{ at: 203, side: -19.5, size: 2.3 }, { at: 206, side: 19.5, size: 2.7 }, { at: 828, side: 24, size: 2.4 }],
+  rolls: [{ at: 84, long: 15, high: 1 }, { at: 808, long: 12, high: 1.7 }, { at: 1012, long: 14, high: 1.2 }],
+  boulders: [{ at: 203, side: -19.5, size: 2.3 }, { at: 206, side: 19.5, size: 2.7 }, { at: 464, side: 0, size: 1.5 }, { at: 736, side: 0, size: 1.5 }, { at: 820, side: -7, size: 2.3 }, { at: 827, side: 6.5, size: 2.6 }, { at: 840, side: -9, size: 1.8 }],
   rocks: [[0, 0.15], [150, 0.4], [300, 0.7], [860, 0.7], [980, 0.3], [1060, 0.1]],
-  medals: [45000, 40000, 37500, 35500],
+  medals: [45000, 40000, 37000, 36000],
 };
 
 /** Between these metres the three runs lie apart. */
 export const FORK = 270;
-export const JOIN = 800;
+export const JOIN = 880;
 
 /** A net beside the piste, `off` metres from its edge. */
 export interface Net {
@@ -251,6 +268,9 @@ function shaped(fall: Points, around: readonly Points[]): (at: number) => number
   return (at) => clamp(parts.reduce((sum, part) => sum + part(at), base(at)), -8, 36);
 }
 
+/** A cut lies as high as the middle run from so many metres before its end: where the two are one slope, there is no step between them. */
+const LEVEL = 110;
+
 function laneOf(plan: RunPlan, number: number, main: (at: number) => number): Lane {
   const cut = plan.cuts[number]!;
   const cliffs = plan.cliffs.filter((cliff) => cliff.cut === number);
@@ -258,9 +278,10 @@ function laneOf(plan: RunPlan, number: number, main: (at: number) => number): La
   const fall = shaped(cut.fall, [...plan.jumps.filter((jump) => jump.cut === number).map(aroundJump), ...cliffs.map(aroundCliff)]);
   const here = depths(fall, from, to).map((deep, i) => cliffs.reduce((sum, { at, drop }) => sum + drop * clamp((from + i - at) / GRID, 0, 1), deep));
   const there = depths(main, from, to);
-  const share = there.at(-1)! / here.at(-1)!;
+  const level = to - from - LEVEL;
+  const share = there[level]! / here[level]!;
   // Softly in and out: a corner in the height would be felt.
-  const over = here.map((deep, i) => (there[i]! - deep * share) * step(0, 40, i) * step(to - from, to - from - 40, i));
+  const over = here.map((deep, i) => (i < level ? (there[i]! - deep * share) * step(0, 40, i) * step(level, level - 40, i) : 0));
   return {
     from, to, cut,
     way: through(cut.way),
@@ -273,9 +294,6 @@ function laneOf(plan: RunPlan, number: number, main: (at: number) => number): La
   };
 }
 
-/** The lines through a glade come together at its ends over so many metres. */
-const MOUTH = 30;
-
 export function courseOf(plan: RunPlan): Course {
   const way = through(plan.way);
   const wide = through(plan.wide);
@@ -283,11 +301,8 @@ export function courseOf(plan: RunPlan): Course {
   const lanes = plan.cuts.map((_, i) => laneOf(plan, i, fall));
   const middle = (lane: number, at: number): number => (lane < 0 ? way(at) : lanes[lane]!.way(at));
   const { glade } = plan;
-  const threads = (at: number): number[] => {
-    if (at < glade.from || at > glade.to) return [];
-    const swing = glade.swing * Math.sin(((at - glade.from) / glade.beat) * Math.PI * 2) * step(0, MOUTH, at - glade.from) * step(0, MOUTH, glade.to - at);
-    return [way(at) - swing, way(at) + swing];
-  };
+  const swing = through(glade.swing);
+  const threads = (at: number): number[] => (at < glade.from || at > glade.to ? [] : [way(at) - swing(at), way(at) + swing(at)]);
   return {
     plan,
     nets: [-1, 1].map((hand) => ({ hand: hand as -1 | 1, from: plan.long - 70, to: plan.long + RUN_OUT - ROUND, off: 1.2 })),

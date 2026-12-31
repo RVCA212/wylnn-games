@@ -14,6 +14,7 @@ import landSound from '../assets/sounds/land.wav';
 import medalSound from '../assets/sounds/medal.wav';
 import perfectSound from '../assets/sounds/perfect.wav';
 import popSound from '../assets/sounds/pop.wav';
+import rushSound from '../assets/sounds/rush.wav';
 import treeSound from '../assets/sounds/tree.wav';
 import uiSound from '../assets/sounds/ui.wav';
 import windSound from '../assets/sounds/wind.wav';
@@ -37,7 +38,7 @@ export function playCue(cue: Cue, sound: boolean): void {
       play([popSound, 0.45 + 0.3 * cue.power]);
       break;
     case 'land': {
-      const { quality, hit } = cue.landing;
+      const { quality, hit, cost } = cue.landing;
       if (quality === 'missed' || quality === 'early') {
         haptics.notify('warning');
         play([heavySound, 0.85]);
@@ -46,6 +47,8 @@ export function playCue(cue: Cue, sound: boolean): void {
         play([landSound, Math.min(0.8, 0.2 + hit * 0.09)]);
         if (quality === 'perfect') play([perfectSound, 0.4]);
         else if (quality === 'good') play([goodSound, 0.34]);
+        // New speed is heard as wind.
+        if (cost < -1) play([rushSound, Math.min(0.8, 0.25 - cost * 0.07)]);
       }
       break;
     }

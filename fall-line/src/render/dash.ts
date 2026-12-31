@@ -1,6 +1,6 @@
 /**
  * All that is on the glass: the clock, the speed, the way down and the controls. They change with every picture, so they
- * are part of it: the phone has no text to lay out while the racer flies by, and the arrows follow the thumb without delay.
+ * are part of it: the phone has no text to lay out while the racer flies by, and the knob follows the thumb without delay.
  */
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, clamp, float, mix, step, texture, uniform, varying, vec2, vec4 } from 'three/tsl';
@@ -127,6 +127,11 @@ export function createDash(letters: THREE.Texture): Dash {
     });
   };
   const middle = (words: string, x: number, y: number, size: number, color: Color, alpha: number, face: Face = 'heavy'): void => write(words, x - wideOf(words, size, face, face === 'heavy') / 2, y, size, color, alpha, face);
+  /** The sign for straight on: the one for left, turned by a quarter round its middle. */
+  const upward = (x: number, y: number, size: number, color: Color, alpha: number): void => {
+    middle('<', x, y + size / 2, size, color, alpha, 'plain');
+    for (let at = (count - 1) * 4; at < count * 4; at += 1) spot.setXY(at, x - (spot.getY(at) - y), y + (spot.getX(at) - x));
+  };
   const mixed = (a: Color, b: Color, t: number): Color => [blend(a[0], b[0], t), blend(a[1], b[1], t), blend(a[2], b[2], t)];
 
   /** How far the button is lit for a jump and for a landing, how far down it is, and since when it beats. They change softly. */
@@ -144,13 +149,18 @@ export function createDash(letters: THREE.Texture): Dash {
     if (call) lit.open = call.open;
     lit.beat += 0.35;
     if (shown < 0.01) return;
-    const unit = pads.arrowRadius / 38.5;
+    const unit = pads.baseRadius / 74;
+    // ---- The stick: a plate, the knob under the thumb, and over both a sign for left, straight and right. The sign of the way it goes lights up.
+    const { restX, restY, baseRadius, knobRadius } = pads;
+    button(restX, restY, baseRadius, shown);
+    button(restX + pads.thumb, restY + pads.thumbY, knobRadius, shown, pads.steering === null ? 0.55 : 1);
+    const [cap, out] = [15 * unit, baseRadius - 15 * unit];
     for (const hand of [-1, 1]) {
-      const [x, on] = [pads.midX + hand * pads.apart, clamp01(hand * steer * 1.4) * 0.72];
-      button(x, pads.midY, pads.arrowRadius, shown, on);
-      const cap = 20 * unit;
-      middle(hand < 0 ? '<' : '>', x - hand * 1.5 * unit, pads.midY + cap / 2, cap, mixed(WHITE, INK, on * 1.3), shown, 'plain');
+      const on = clamp01(hand * steer * 1.8);
+      middle(hand < 0 ? '<' : '>', restX + hand * out, restY + cap / 2, cap, mixed(WHITE, ORANGE, on), (0.6 + 0.4 * on) * shown, 'plain');
     }
+    const straight = pads.steering !== null && steer === 0 ? 1 : 0;
+    upward(restX, restY - out, cap, mixed(WHITE, ORANGE, straight), (0.6 + 0.4 * straight) * shown);
     button(pads.brakeX, pads.brakeY, pads.brakeRadius, shown, brake * 0.72);
     middle('Brake', pads.brakeX, pads.brakeY + 4.6 * unit, 9.2 * unit, mixed(WHITE, INK, brake), shown, 'plain');
     // It beats while it calls for a jump.

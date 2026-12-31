@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Landing } from '../src/sim/racer';
+import { MOST, type Landing } from '../src/sim/racer';
 import { createSession, start, type Session } from '../src/sim/session';
 import { heightAt } from '../src/world/ground';
 import { RUN } from '../src/world/runs';
@@ -89,16 +89,20 @@ describe('a jump', () => {
     expect(late.landing.air).toBeGreaterThan(2);
   });
 
-  it('ends in the ring when the button goes down just before the snow, and that gives speed', () => {
+  it('ends in the ring when the button goes down just before the snow, and that gives up to 18 miles an hour', () => {
     const [perfect, good, early, missed] = [over(0.05, 0.05), over(0.05, 0.2), over(0.05, 0.5), over(0.05, null)];
     expect([perfect, good, early, missed].map(({ landing }) => landing.quality)).toEqual(['perfect', 'good', 'early', 'missed']);
-    expect(perfect.landing.cost).toBeLessThan(good.landing.cost);
+    // 18 miles an hour are 8.05 metres a second. A great ramp gives all of it.
+    expect(MOST).toBeCloseTo(18 / 2.237, 2);
+    expect(perfect.landing.cost).toBeCloseTo(-MOST, 1);
+    expect(good.landing.cost).toBeGreaterThan(perfect.landing.cost + 3);
     expect(good.landing.cost).toBeLessThan(0);
     expect(perfect.after).toBeGreaterThan(perfect.before + 2);
-    // A few miles an hour, and three times as much for a thumb that cannot wait.
-    expect(missed.landing.cost).toBeGreaterThan(0.7);
-    expect(missed.landing.cost).toBeLessThan(3);
-    expect(early.landing.cost).toBeGreaterThan(missed.landing.cost + 3);
+    // Stiff legs lose about ten miles an hour there, and a thumb that cannot wait loses nearly all that a landing can take.
+    expect(missed.landing.cost).toBeGreaterThan(3);
+    expect(early.landing.cost).toBeGreaterThan(missed.landing.cost + 2);
+    expect(early.landing.cost).toBeGreaterThan(MOST - 1);
+    expect(early.landing.cost).toBeLessThanOrEqual(MOST);
     for (const { before, after } of [early, missed]) expect(after).toBeLessThan(before);
   });
 

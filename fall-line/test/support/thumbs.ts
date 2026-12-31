@@ -20,6 +20,8 @@ export interface Style {
   lands?: number | null;
   /** Seconds before the lip at which the button goes down. */
   pops?: number;
+  /** The most speed with which they go over a crooked kicker in the wood, in metres a second: they brake before it. */
+  pace?: number;
   /** How far ahead they look, in seconds. */
   looks?: number;
 }
@@ -72,7 +74,7 @@ export function lineOf(place: Place, { cuts = [], dare = 0.7, jumps = true, thre
 
 /** A racer with a style. */
 export function racerOf(place: Place, style: Style = {}): Thumbs {
-  const { jumps = true, lands = 0.05, pops = 0.08, looks = 0.8 } = style;
+  const { jumps = true, lands = 0.05, pops = 0.08, looks = 0.8, pace = 33 } = style;
   const line = lineOf(place, style);
   return ({ racer }) => {
     const far = Math.max(9, racer.speed * looks);
@@ -83,6 +85,7 @@ export function racerOf(place: Place, style: Style = {}): Thumbs {
       input.tap = lands !== null && racer.flight.counts && racer.flight.pressed < 0 && racer.flight.left <= lands;
       return input;
     }
+    if (racer.speed > pace && place.ground.kickers.some(({ tilt, y }) => tilt && y > racer.y && y < racer.y + 30) && place.ground.course.lane(racer.x, racer.y) < 0) input.brake = 1;
     if (jumps && racer.ready < 0) {
       const lip = lipAhead(racer, place.ground.kickers, EARLIEST);
       if (lip && lip.time <= pops + FRAME) input.tap = true;

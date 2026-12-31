@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIELD, around, fieldOf, rankOf } from '../src/sim/field';
-import { bank, medalOf, newProfile, readProfile } from '../src/sim/profile';
+import { bank, medalOf, newProfile, readProfile, restore } from '../src/sim/profile';
 import { gapText, placeText, speedOf, timeText } from '../src/sim/words';
 import { RUN } from '../src/world/runs';
 
@@ -30,12 +29,10 @@ describe('what the game remembers', () => {
   it('writes a ride down, and says what it was good for', () => {
     const profile = newProfile();
     const [bronze, silver] = first.medals;
-    expect(bank(profile, first, bronze + 900, 0, 'The Trees')).toMatchObject({ route: 'The Trees', before: null, record: true, medal: 0, had: 0, rankBefore: null });
-    const better = bank(profile, first, silver - 100, 2, 'The Ramps');
-    expect(better).toMatchObject({ before: bronze + 900, record: true, medal: 2, had: 0 });
-    expect(better.rank).toBeLessThan(better.rankBefore!);
-    // Slower than before: the best time stays, and so does the place.
-    expect(bank(profile, first, bronze - 1, 1, 'The Ramps')).toMatchObject({ before: silver - 100, record: false, medal: 1, had: 2, rank: better.rank, rankBefore: better.rank });
+    expect(bank(profile, first, bronze + 900, 0, 'The Trees')).toMatchObject({ route: 'The Trees', before: null, record: true, medal: 0, had: 0 });
+    expect(bank(profile, first, silver - 100, 2, 'The Ramps')).toMatchObject({ before: bronze + 900, record: true, medal: 2, had: 0 });
+    // Slower than before: the best time stays.
+    expect(bank(profile, first, bronze - 1, 1, 'The Ramps')).toMatchObject({ before: silver - 100, record: false, medal: 1, had: 2 });
     expect(profile).toMatchObject({ rides: 3, landings: 3, best: { [first.id]: silver - 100 } });
   });
 
@@ -44,8 +41,32 @@ describe('what the game remembers', () => {
     for (let i = 0; i < 30; i += 1) bank(profile, first, 40_000 + ((i * 7) % 30) * 100, 0, i % 2 ? 'The Ramps' : 'The Cliffs');
     expect(profile.runs.map(({ millis }) => millis)).toEqual(Array.from({ length: 20 }, (_, i) => 40_000 + i * 100));
     expect(profile.runs[0]!.millis).toBe(profile.best[first.id]);
-    const runs = [{ route: 'The Gully', millis: 36_000 }, { route: 'The Ramps', millis: 38_000.4 }, { route: 'The Trees', millis: 36_500 }, { route: 'The Trees', millis: 'fast' }, 7, null];
-    expect(readProfile({ runs }).runs).toEqual([{ route: 'The Trees', millis: 36_500 }, { route: 'The Ramps', millis: 38_000 }]);
+    const slope = first.id;
+    // A ride from before the slope was changed has the name of the old one, or none at all.
+    const runs = [{ slope, route: 'The Gully', millis: 36_000 }, { slope, route: 'The Ramps', millis: 38_000.4 }, { slope, route: 'The Trees', millis: 36_500 }, { slope, route: 'The Trees', millis: 'fast' }, { slope: 'evergreen', route: 'The Trees', millis: 34_500 }, { route: 'The Trees', millis: 34_600 }, 7, null];
+    expect(readProfile({ runs }).runs).toEqual([{ slope, route: 'The Trees', millis: 36_500 }, { slope, route: 'The Ramps', millis: 38_000 }]);
+  });
+
+  it('keeps what was ridden while the slope had another name', () => {
+    const runs = [{ slope: 'evergreen-4', route: 'The Ramps', millis: 37_100 }, { slope: first.id, route: 'The Cliffs', millis: 36_900 }];
+    const profile = readProfile({ best: { [first.id]: 36_900, 'evergreen-4': 37_100, evergreen: 30_500 }, runs });
+    expect(profile.best).toEqual({ [first.id]: 36_900 });
+    expect(profile.runs).toEqual([runs[1], { ...runs[0], slope: first.id }]);
+    expect(readProfile({ best: { 'evergreen-4': 37_100 } }).best).toEqual({ [first.id]: 37_100 });
+  });
+
+  it('gets a best time back from its tape when the save has lost it, and only then', () => {
+    const lost = readProfile({ best: { 'evergreen-4': 38_000 }, runs: [{ slope: 'evergreen-4', route: 'The Trees', millis: 38_000 }] });
+    restore(lost, 'The Cliffs', 36_500);
+    expect(lost.best).toEqual({ [first.id]: 36_500 });
+    expect(lost.runs.map(({ route }) => route)).toEqual(['The Cliffs', 'The Trees']);
+    const empty = newProfile();
+    restore(empty, 'The Cliffs', Infinity);
+    expect(empty).toEqual(newProfile());
+    // The same ride once more, or a slower one: nothing changes.
+    for (const millis of [36_496, 36_503, 37_000]) restore(lost, 'The Cliffs', millis);
+    expect(lost.best).toEqual({ [first.id]: 36_500 });
+    expect(lost.runs).toHaveLength(2);
   });
 
   it('gives a medal for a time that is just good enough', () => {
@@ -54,32 +75,6 @@ describe('what the game remembers', () => {
       expect(medalOf(first, limit + 1)).toBe(i);
     });
     expect(medalOf(first, undefined)).toBe(0);
-  });
-});
-
-describe('the start list', () => {
-  it('has somebody to beat for everybody', () => {
-    const run = RUN;
-    const list = fieldOf(run);
-    expect(list).toHaveLength(FIELD - 1);
-    expect(new Set(list.map(({ name }) => name)).size).toBe(list.length);
-    for (let i = 1; i < list.length; i += 1) expect(list[i]!.millis).toBeGreaterThan(list[i - 1]!.millis);
-    // Some are better than crystal, and some have no medal.
-    expect(medalOf(run, list[0]!.millis)).toBe(4);
-    for (let medal = 0; medal <= 4; medal += 1) expect(list.some(({ millis }) => medalOf(run, millis) === medal)).toBe(true);
-    // It is the same list every time.
-    expect(fieldOf(run)).toBe(list);
-  });
-
-  it('puts a time in its place, with the neighbours round it', () => {
-    const list = fieldOf(first);
-    expect(rankOf(first, 1)).toBe(1);
-    expect(rankOf(first, 9e6)).toBe(FIELD);
-    const millis = list[6]!.millis + 1;
-    expect(rankOf(first, millis)).toBe(8);
-    expect(around(first, millis).map(({ rank, name, you }) => [rank, name, you])).toEqual([[7, list[6]!.name, false], [8, 'You', true], [9, list[7]!.name, false]]);
-    expect(around(first, 1).map(({ rank }) => rank)).toEqual([1, 2]);
-    expect(around(first, 9e6).map(({ rank }) => rank)).toEqual([FIELD - 1, FIELD]);
   });
 });
 

@@ -1,0 +1,15 @@
+{
+  "id": "alpenski",
+  "name": "AlpenSki",
+  "version": "2.1.0",
+  "runtime": 1,
+  "entry": "./src/index.tsx",
+  "orientation": "portrait",
+  "icon": "./assets/icon.png",
+  "cover": "./assets/cover.jpg",
+  "tagline": "Freestyle skiing with two thumbs.",
+  "description": "Ski a snow park with one dial and one button. Slide the dial to carve, to turn sideways on a rail and to spin in the air. Hold the button to grab a ski, slide it for a flip, and let go in time to land. Rails, The Drop, The Wall, Tubes and Big Air are waiting: do a trick on every one of them for a higher multiplier. Three rides, in the morning, at sunset and at night under the lamps, each with three goals. Based on open source work by Max Lindberg.",
+  "category": "sports",
+  "ageRating": "9+",
+  "backgroundColor": "#171D36"
+}

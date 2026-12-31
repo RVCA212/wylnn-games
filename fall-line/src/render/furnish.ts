@@ -257,7 +257,7 @@ export async function createFurniture(ground: Ground, look: FurnitureLook, sun: 
   for (const kicker of ground.kickers) {
     if (kicker.long < 15) continue;
     for (const hand of [-1, 1]) {
-      const side = hand * (kicker.half + 1.5);
+      const side = hand * (kicker.half + kicker.soft + 0.6);
       flag(work, work.place(kicker.x - kicker.dx * 0.4 + kicker.dy * side, kicker.y - kicker.dy * 0.4 - kicker.dx * side), hand, RED_FLAG, 5.4);
     }
     await rest();

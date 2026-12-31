@@ -181,11 +181,14 @@ export const RING_FROM = 0.62;
 export const GOOD = 0.25;
 export const PERFECT = 0.11;
 const LATE = 0.09;
-/** What a perfect landing gives after a flight that is long enough to be a jump: more for each second in the air. A good one gives only this share of it. */
-const GIFT = 1.8;
-const GIFT_LONG = 0.75;
+/** The most that a landing gives or takes, in metres a second: 18 miles an hour. */
+export const MOST = 8.05;
+/** What a perfect landing gives after a flight that is long enough to be a jump, for each second in the air. A good one gives only this share of it. */
+const GIFT = 3.1;
 const GOOD_SHARE = 0.35;
 const GIFT_FROM = 0.75;
+/** What stiff legs lose, for each metre a second with which the snow comes. */
+const STIFF = 0.55;
 /** Harder than this nobody stands. */
 const TOO_HARD = 17.5;
 const TOO_HARD_MISSED = 15;
@@ -415,18 +418,17 @@ function land(racer: Racer, flight: Flight, events: Events): void {
   racer.gy = next.gy;
   const { pressed, counts } = flight;
   const quality: Quality = !counts ? 'small' : pressed < 0 ? 'missed' : pressed <= PERFECT ? 'perfect' : pressed <= GOOD ? 'good' : 'early';
-  const gift = flight.time > GIFT_FROM ? GIFT + GIFT_LONG * flight.time : 0;
+  const gift = flight.time > GIFT_FROM ? Math.min(MOST, GIFT * flight.time) : 0;
   const missed = quality === 'missed' || quality === 'early';
-  const cost = missed ? clamp(0.3 + 0.1 * hit, 0.5, 1.2) + (quality === 'early' ? EARLY : 0) : quality === 'perfect' ? -gift : quality === 'good' ? -gift * GOOD_SHARE : 0;
+  const cost = missed ? clamp(STIFF * hit + (quality === 'early' ? EARLY : 0), 0.5, MOST) : quality === 'perfect' ? -gift : quality === 'good' ? -gift * GOOD_SHARE : 0;
   const landing: Landing = { quality, cost, hit, air: flight.time };
   racer.vz = racer.vx * next.gx + racer.vy * next.gy;
   if (hit > TOO_HARD || (cost > 0 && hit > TOO_HARD_MISSED)) {
     fall(racer, events, 'landing');
     return;
   }
-  // Stiff legs lose what the snow takes. Legs that give way at the right moment turn it into speed, and the racer is low again at once.
-  if (cost > 0) landing.cost += racer.speed - Math.sqrt(Math.max(1, racer.speed * racer.speed - hit * hit));
-  else if (counts) racer.tuck = 0.75;
+  // Legs that give way at the right moment turn the landing into speed, and the racer is low again at once.
+  if (cost <= 0 && counts) racer.tuck = 0.75;
   if (quality === 'missed') racer.late = { time: LATE, landing };
   else settle(racer, landing, events);
 }

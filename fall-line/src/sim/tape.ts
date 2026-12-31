@@ -114,6 +114,9 @@ export function timeAt(tape: Tape, y: number): number {
   return (low + (y - a) / Math.max(1e-6, b - a)) * BEAT;
 }
 
+/** The time of the ride on a tape that goes `long` metres down to the finish, in thousandths of a second. Its first place was written down after one step. */
+export const millisOf = (tape: Tape, long: number): number => (tape.count > 1 && tape.data[(tape.count - 1) * FIELDS + 1]! >= long ? Math.round((timeAt(tape, long) + STEP) * 1000) : Infinity);
+
 /** The place at a beat, for the line on the mountain. */
 export const placeAt = ({ data }: Tape, beat: number): { x: number; y: number; z: number } => ({ x: data[beat * FIELDS]!, y: data[beat * FIELDS + 1]!, z: data[beat * FIELDS + 2]! });
 

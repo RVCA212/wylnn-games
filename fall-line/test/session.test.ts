@@ -51,15 +51,15 @@ describe('the clock', () => {
 
 describe('what is counted', () => {
   it('is the speed, the air, the landings in the ring, the close calls and the falls', () => {
-    for (const [cuts, jumps, air] of [[[], 2, 1.5], [[0], 3, 6], [[1], 4, 5]] as const) {
+    for (const [cuts, jumps, air] of [[[], 3, 3.5], [[0], 2, 5], [[1], 3, 7]] as const) {
       const session = dropped(RUN.id);
       const cues = play(session, racerOf(session.place, { cuts }), done);
       const lands = cues.filter((cue) => cue.kind === 'land' && cue.landing.quality !== 'small');
       expect(session.tally).toMatchObject({ jumps: lands.length, good: lands.length, falls: 0, close: cues.filter(({ kind }) => kind === 'close').length });
       expect(session.tally.jumps).toBe(jumps);
-      // From 90 to 100 miles an hour.
+      // From 90 to 105 miles an hour.
       expect(session.tally.top).toBeGreaterThan(40.2);
-      expect(session.tally.top).toBeLessThan(44.8);
+      expect(session.tally.top).toBeLessThan(47);
       expect(session.tally.air).toBeGreaterThan(air);
     }
   });

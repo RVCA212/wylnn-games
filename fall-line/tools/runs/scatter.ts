@@ -49,14 +49,16 @@ export function scatterRocks(ground: Ground, trees: readonly Tree[]): number[] {
   // The walls of the cliffs, and the towers, are made in `src/render/cliffs.ts`. What has broken off lies under them.
   plan.cliffs.forEach(({ at }, k) => {
     const spot = { z: 0, gx: 0, gy: 0 };
+    // The lip of a ramp on another run is no wall: the snow counts as it lies without the jumps.
+    const bare = (x: number, y: number): number => groundAt(ground, x, y, spot, false).z;
     for (let x = -HALF + 12, n = 0; x < HALF - 10; n += 1) {
       const r = dice(k * 1000 + n, 900);
       // Where the wall is steepest here.
       let [y, most] = [at, 0];
-      for (let to = at - 4; to < at + 5; to += 0.5) if (groundAt(ground, x, to, spot).gy < most) [y, most] = [to, spot.gy];
+      for (let to = at - 4; to < at + 5; to += 0.5) if (groundAt(ground, x, to, spot, false).gy < most) [y, most] = [to, spot.gy];
       const size = 1.2 + 1.8 * r(0) ** 1.6;
       x += size * (0.75 + 0.9 * r(1));
-      if (heightAt(ground, x, y - 2.6) - heightAt(ground, x, y + 2.6) > 3.5 && r(5) < 0.4) put(x, y + 2.6 + 2.4 * r(7), size * (0.3 + 0.3 * r(8)), r(10));
+      if (bare(x, y - 2.6) - bare(x, y + 2.6) > 3.5 && r(5) < 0.4) put(x, y + 2.6 + 2.4 * r(7), size * (0.3 + 0.3 * r(8)), r(10));
     }
   });
   plan.boulders.forEach(({ at, side, size }, k) => put(course.way(at) + side, at, size, dice(k, 950)(3)));

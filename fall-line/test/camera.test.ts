@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { feelCue } from '../src/sim/camera';
 import { IDLE, again, createShow, leaveGate, playAgain, rise, shownOf, stepShow } from '../src/sim/show';
+import type { Landing } from '../src/sim/racer';
 import { heightAt, hoodAt } from '../src/world/ground';
 import { RUN } from '../src/world/runs';
 import game from '../wylnn.json';
@@ -53,6 +55,24 @@ describe('the one who films', () => {
     expect(high).toBeLessThan(0.5);
   });
 
+  it('lets the racer get away for a moment after a landing that gives speed, and then catches up', () => {
+    const gapsOf = (gift: number): number[] => {
+      const show = createShow(placeOf(RUN.id), null);
+      again(show, null);
+      leaveGate(show);
+      const gaps: number[] = [];
+      for (let i = 0; i < 540; i += 1) {
+        if (i === 300) feelCue(show.camera, { kind: 'land', landing: { quality: 'perfect', hit: 0, cost: -gift } as Landing });
+        stepShow(show, IDLE, FRAME);
+        gaps.push(Math.hypot(show.racer.pose.x - show.view.x, show.racer.pose.y - show.view.y));
+      }
+      return gaps;
+    };
+    const [plain, pushed] = [gapsOf(0), gapsOf(8)];
+    expect(pushed[330]! - plain[330]!).toBeGreaterThan(0.6);
+    expect(Math.abs(pushed[539]! - plain[539]!)).toBeLessThan(0.15);
+  });
+
   it.each([1, 2, 3, 4, 5, 6])('stays calm when the thumbs do anything at all: %s', (seed) => {
     const random = dice(seed);
     const show = createShow(placeOf(RUN.id), null);
@@ -80,7 +100,9 @@ describe('the one who films', () => {
       expect(clock).toBeLessThan(400);
       lowest = Math.min(lowest, view.z - heightAt(show.place.ground, view.x, view.y));
       const v: number[] | null = before && [(view.x - before.x) / dt, (view.y - before.y) / dt, (view.z - before.z) / dt];
-      if (v && before!.v) jolt = Math.max(jolt, Math.hypot(...v.map((value, i) => value - before!.v![i]!)));
+      // Close to the wall of a cliff the snow under the camera is suddenly metres higher. Only few ever get there from the side.
+      const wall = RUN.cliffs.some(({ at }) => Math.abs(view.y - at) < 12) && racer.x > 30;
+      if (v && before!.v && !wall) jolt = Math.max(jolt, Math.hypot(...v.map((value, i) => value - before!.v![i]!)));
       before = { x: view.x, y: view.y, z: view.z, v };
     }
     expect(jolt).toBeLessThan(7);

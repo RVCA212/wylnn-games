@@ -1,6 +1,6 @@
 /**
  * The one who films. They ride behind the racer, a little higher, and look down the slope past them. The faster it goes
- * the farther back they fall and the wider they look, so that speed can be seen.
+ * the wider they look and the closer they come to the snow, so that speed can be seen.
  */
 import { clamp, clamp01, mix, step } from '../math/numbers';
 import type { Vec3 } from '../math/vec';
@@ -15,7 +15,7 @@ interface Spring {
   speed: number;
 }
 
-const NAMES = ['way', 'steep', 'high', 'away', 'rise', 'lift', 'bank', 'wide', 'punch', 'kick', 'shake', 'aim', 'side', 'near', 'strayX', 'strayY', 'strayZ', 'slipX', 'slipY'] as const;
+const NAMES = ['way', 'steep', 'high', 'away', 'rise', 'lift', 'bank', 'wide', 'punch', 'kick', 'shake', 'aim', 'side', 'near', 'surge', 'strayX', 'strayY', 'strayZ', 'slipX', 'slipY'] as const;
 
 export interface Camera extends View {
   /** How fast it feels, 0 to 1. */
@@ -37,8 +37,8 @@ export function createCamera(): Camera {
   };
 }
 
-/** The camera feels what happens to the racer: it is shaken, and new speed throws its view wide open. */
-export function feelCue({ springs: { kick, shake, punch } }: Camera, cue: Cue): void {
+/** The camera feels what happens to the racer: it is shaken, and new speed throws its view wide open and lets the racer get away from it for a moment. */
+export function feelCue({ springs: { kick, shake, punch, surge } }: Camera, cue: Cue): void {
   let hard = 0;
   if (cue.kind === 'go') punch.speed += 70;
   else if (cue.kind === 'close') hard = 0.3;
@@ -49,6 +49,7 @@ export function feelCue({ springs: { kick, shake, punch } }: Camera, cue: Cue): 
     kick.speed -= hit * 0.18;
     hard = clamp((hit - 4) / 9, 0, 1.2);
     punch.speed += clamp(-cost * 34, 0, 150);
+    surge.speed += clamp(-cost * 0.65, 0, 5);
   }
   shake.at = Math.max(shake.at, hard);
 }
@@ -92,10 +93,11 @@ export function moveCamera(camera: Camera, pose: Pose, ground: Ground, dt: numbe
   const heading = go(s.way, mix(way, Math.atan2(pose.way.x, pose.way.y), flying ? 0.7 : 0.62), flying ? 3 : 4.6);
   // At the gate they stand farther back.
   const begun = go(s.near, clamp01(pose.speed / 13), 9);
-  const away = go(s.away, mix(5.1, 3.15, begun) + 0.85 * fast + (flying ? 0.5 : 0) + (pose.mode === 'fall' ? 1.2 : 0), 2.6);
+  const away = go(s.away, mix(5.1, 3.15, begun) + 0.5 * fast + (flying ? 0.5 : 0) + (pose.mode === 'fall' ? 1.2 : 0), 2.6) + go(s.surge, 0, 2);
   const falls = heightAt(ground, course.middle(lane, pose.y), pose.y) - heightAt(ground, course.middle(lane, pose.y + AHEAD), pose.y + AHEAD);
   const steep = go(s.steep, clamp(falls / AHEAD, 0.05, 0.75), 2.2);
-  const high = away * steep * mix(0.55, 1, begun) + go(s.high, mix(0.7, 0.85, begun) + 0.25 * fast + (flying ? 0.35 : 0), 3);
+  // Low over the snow it rushes by. In the air one has to see where one comes down.
+  const high = away * steep * mix(0.55, 1, begun) + go(s.high, mix(0.7, 0.85, begun) + (flying ? 0.35 + 0.25 * fast : -0.3 * fast), 3);
   const kick = go(s.kick, 0, 13);
 
   // The eye follows up and down more slowly: a jump rises in the picture before the camera does.

@@ -111,7 +111,7 @@ describe('the racer', () => {
   });
 
   it('tumbles over the snow and not through it, and gets up without a jump of the picture', () => {
-    const show = begun(RUN.id, [420, 0, 24]);
+    const show = begun(RUN.id, [400, 0, 24]);
     const { racer } = show.session;
     look(show, () => ({ steer: racer.heading < 0.7 ? 1 : 0 }), () => racer.mode === 'fall', () => {});
     let [deepest, jolt] = [0, 0];

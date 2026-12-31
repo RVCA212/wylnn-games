@@ -16,7 +16,7 @@ export function Name({ insets, width, best }: { insets: Insets; width: number; b
   return (
     <View style={[styles.name, { top: insets.top + 20, left: insets.left + 20 }]} pointerEvents="none">
       <Image source={logo} style={{ width: wide, height: (wide * 250) / 1000 }} resizeMode="contain" fadeDuration={0} accessibilityLabel="Fall Line" accessibilityRole="header" />
-      <Word text="Three ways down. One clock." size={11.5} color={COLORS.ink} style={styles.motto} />
+      <Word text="Race you to the bottom!" size={11.5} color={COLORS.ink} style={styles.motto} />
       {best ? (
         <Plate color={COLORS.panel} height={34} style={styles.best}>
           {medal > 0 ? <Medal medal={medal} size={24} /> : null}

@@ -11,7 +11,7 @@ import { COLORS } from './theme';
 
 /** One of them each time, the most important ones for the first rides. */
 const TIPS = [
-  'Slide your left thumb to steer.\nThe farther, the harder you turn.',
+  'Push the stick left or right to turn.\nIn the middle you go straight.',
   'Tap at the lip to jump. Tap again\nwhen the ring closes: that is speed.',
   'Left are the big ramps.\nRight are the cliffs.',
   'The straightest way down\ngoes through the trees.',

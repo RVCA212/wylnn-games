@@ -113,7 +113,8 @@ function wallOf(ground: Ground, { at, cut }: Cliff, random: () => number): THREE
     for (let to = at - 4; to < at + 5; to += 0.5) if (groundAt(ground, x, to, spot).gy < most) [y, most] = [to, spot.gy];
     if (most > -STEEP) continue;
     const [edge, foot] = [heightAt(ground, x, y - 2.4), heightAt(ground, x, y + 2.6)];
-    const beside = Math.abs(x - way(at)) - wide(at) > 0.5;
+    // A block is beside the way when no corner of it reaches in.
+    const beside = Math.abs(x - way(at)) - wide(at) > Math.max(0.5, 1.06 * size - 0.3);
     const rows = Math.max(2, Math.round((edge - foot) / (ROW * (0.75 + 0.6 * random()))));
     const high = (edge - foot) / rows;
     // Some parts of the wall stand out, and others lie back.

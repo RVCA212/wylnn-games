@@ -2,7 +2,6 @@
 import { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import type { Insets } from '@wylnn/sdk';
-import { FIELD, around } from '../sim/field';
 import { MEDALS, type Outcome } from '../sim/profile';
 import type { Tally } from '../sim/session';
 import { placeText, speedOf, timeText } from '../sim/words';
@@ -73,32 +72,8 @@ function Track({ run, outcome, width }: { run: RunPlan; outcome: Outcome; width:
   );
 }
 
-/** The player and the two of the start list next to them. */
-function Rows({ run, millis }: { run: RunPlan; millis: number }) {
-  return (
-    <View>
-      {around(run, millis).map((row) => {
-        const color = row.you ? COLORS.white : COLORS.ink;
-        const gap = (row.millis - millis) / 1000;
-        return (
-          <View key={row.rank} style={[styles.row, row.you && styles.own]} accessible accessibilityLabel={`${placeText(row.rank)}, ${row.name}, ${timeText(row.millis)}`}>
-            <View style={styles.rank}>
-              <Word text={String(row.rank)} size={10} color={row.you ? COLORS.white : COLORS.quiet} />
-            </View>
-            <Text style={[styles.name, { color }]} numberOfLines={1}>
-              {row.name}
-            </Text>
-            <Word text={timeText(row.millis)} size={12} color={color} even />
-            <View style={styles.gap}>{row.you ? null : <Word text={`${gap < 0 ? '-' : '+'}${Math.abs(gap).toFixed(3)}`} size={9.5} color={COLORS.quiet} even />}</View>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
 export function Result({ insets, width, height, outcome, tally, metric, place, again, onAgain, onReplay, onRanks, onHome, onMedal, onCover }: ResultProps) {
-  const { millis, before, record, medal, rank, rankBefore, route } = outcome;
+  const { millis, before, record, medal, route } = outcome;
   const time = useCount(millis, again);
   const [pop] = useState(() => new Animated.Value(again ? 1 : 0));
   useEffect(() => {
@@ -113,7 +88,6 @@ export function Result({ insets, width, height, outcome, tally, metric, place, a
 
   const best = Math.min(millis, before ?? Infinity);
   const next = RUN.medals.findIndex((limit) => best > limit);
-  const up = rankBefore === null ? 0 : rankBefore - rank;
   const room = roomOf(width, insets);
   const small = height < 720;
   const news = record ? (before === null ? 'First time down' : `New best, by ${((before - millis) / 1000).toFixed(3)}`) : millis === before ? 'As fast as your best' : `${((millis - before!) / 1000).toFixed(3)} behind your best`;
@@ -135,10 +109,9 @@ export function Result({ insets, width, height, outcome, tally, metric, place, a
       <Text style={styles.text} testID="result-route">{`${route}. ${facts.join(', ')}.`}</Text>
       <Track run={RUN} outcome={outcome} width={room} />
       <View style={styles.line}>
-        <Word text={`${placeText(rank)} of ${FIELD} in the club${up > 0 ? `, up ${up}` : ''}`} size={10} color={COLORS.ink} />
-        <Word text={next >= 0 ? `${((best - RUN.medals[next]!) / 1000).toFixed(3)} to ${MEDALS[next]}` : place ? `No. ${place} of all players` : ''} size={10} color={COLORS.ink} />
+        <Word text={place ? `${placeText(place)} of all players` : ''} size={10} color={COLORS.ink} testID="result-place" />
+        <Word text={next >= 0 ? `${((best - RUN.medals[next]!) / 1000).toFixed(3)} to ${MEDALS[next]}` : ''} size={10} color={COLORS.ink} />
       </View>
-      {small ? null : <Rows run={RUN} millis={best} />}
       <View style={styles.buttons}>
         <BigButton label="Again" testID="again" size={18} style={styles.wide} onPress={onAgain} />
         <BigButton label="Replay" testID="replay" loud={false} size={12.5} style={styles.narrow} onPress={onReplay} />
@@ -161,11 +134,6 @@ const styles = StyleSheet.create({
   dot: { position: 'absolute' },
   nowDot: { top: 7, width: 16, height: 16, borderRadius: 8, borderWidth: 2.5, borderColor: COLORS.white, backgroundColor: COLORS.orange },
   oldDot: { top: 10, width: 10, height: 10, borderRadius: 5, backgroundColor: COLORS.ink },
-  row: { flexDirection: 'row', alignItems: 'center', height: 32, paddingHorizontal: 8, gap: 10, borderBottomWidth: 1, borderBottomColor: COLORS.line },
-  own: { backgroundColor: COLORS.ink, borderBottomWidth: 0 },
-  rank: { width: 22, alignItems: 'flex-end' },
-  name: { ...NARROW, flex: 1, fontSize: 18, lineHeight: 23 },
-  gap: { width: 52, alignItems: 'flex-end' },
   buttons: { flexDirection: 'row', gap: 10 },
   wide: { flex: 1.5 },
   narrow: { flex: 1 },

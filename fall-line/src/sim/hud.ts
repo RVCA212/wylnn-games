@@ -70,7 +70,7 @@ export function tell(hud: Hud, cue: Cue, now: number, metric: boolean): void {
 export const GO: Note = { text: 'Tap to go', tone: 0 };
 
 /** What there is to read at this moment. Who has not ridden much yet is told what the thumbs are for. */
-export function noteNow(hud: Hud, show: Show, { landings, rides, swapped }: Pick<Profile, 'landings' | 'rides' | 'swapped'>): Note | null {
+export function noteNow(hud: Hud, show: Show, { landings, rides }: Pick<Profile, 'landings' | 'rides'>): Note | null {
   const { scene, session, clock } = show;
   if (scene === 'gate') return GO;
   if (scene !== 'run' || session.millis !== null) return null;
@@ -79,7 +79,7 @@ export function noteNow(hud: Hud, show: Show, { landings, rides, swapped }: Pick
   const call = landings + session.tally.good < TAUGHT ? callOf(show) : null;
   if (call?.kind === 'jump') return { text: 'Tap to jump', tone: 0 };
   if (call) return { text: 'Tap when the ring closes', tone: call.now ? 1 : 0 };
-  return rides < RIDDEN && hud.turned < TURNED ? { text: `Slide your ${swapped ? 'right' : 'left'} thumb to steer`, tone: 0 } : null;
+  return rides < RIDDEN && hud.turned < TURNED ? { text: 'Push the stick left or right to turn', tone: 0 } : null;
 }
 
 /** `best`: the best time on this slope, or null. */

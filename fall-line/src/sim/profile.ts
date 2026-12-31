@@ -1,12 +1,15 @@
 /** What the game remembers about the player. It is saved as it is, and checked when it is read: a save can come from another version. */
 import { RUN, type RunPlan } from '../world/runs';
-import { rankOf } from './field';
 
-/** A ride that came to the finish: what the run is called that it went down, and its time. */
+/** A ride that came to the finish: its slope, what the run is called that it went down, and its time. */
 export interface Ride {
+  slope: string;
   route: string;
   millis: number;
 }
+
+/** The names that the slope has had in a save. Version 3.5.0 called it `evergreen-4`. */
+export const NAMES: readonly string[] = [RUN.id, 'evergreen-4'];
 
 export interface Profile {
   /** The best time, in thousandths of a second. It has the name of its slope: a time from another one says nothing here. */
@@ -18,7 +21,7 @@ export interface Profile {
   ghost: boolean;
   /** Kilometres instead of miles. */
   metric: boolean;
-  /** The arrows at the right and the buttons at the left. */
+  /** The stick at the right and the buttons at the left. */
   swapped: boolean;
   /** How many rides came to the finish. */
   rides: number;
@@ -42,11 +45,12 @@ const fastest = (runs: Ride[]): Ride[] => runs.sort((a, b) => a.millis - b.milli
 export function readProfile(saved: unknown): Profile {
   const profile = newProfile();
   if (!isRecord(saved)) return profile;
-  const best = whole(isRecord(saved.best) ? saved.best[RUN.id] : 0, 3_600_000);
-  if (best > 0) profile.best[RUN.id] = best;
-  // Rides on another slope went down runs that this one does not have.
+  const { best } = saved;
+  const times = isRecord(best) ? NAMES.map((name) => whole(best[name], 3_600_000)).filter((time) => time > 0) : [];
+  if (times.length) profile.best[RUN.id] = Math.min(...times);
+  // Rides on another slope say nothing here.
   const routes: unknown[] = [RUN.middle, ...RUN.cuts.map(({ name }) => name)];
-  if (Array.isArray(saved.runs)) profile.runs = fastest(saved.runs.filter(isRecord).map(({ route, millis }) => ({ route: route as string, millis: whole(millis, 3_600_000) })).filter(({ route, millis }) => routes.includes(route) && millis > 0));
+  if (Array.isArray(saved.runs)) profile.runs = fastest(saved.runs.filter(isRecord).filter(({ slope }) => NAMES.includes(slope as string)).map(({ route, millis }) => ({ slope: RUN.id, route: route as string, millis: whole(millis, 3_600_000) })).filter(({ route, millis }) => routes.includes(route) && millis > 0));
   for (const key of ['sound', 'ghost', 'metric', 'swapped', 'asked'] as const) if (typeof saved[key] === 'boolean') profile[key] = saved[key];
   profile.rides = whole(saved.rides, 1_000_000);
   profile.landings = whole(saved.landings, 1_000_000);
@@ -57,6 +61,13 @@ export const MEDALS = ['Bronze', 'Silver', 'Gold', 'Crystal'] as const;
 
 /** The medal for a time: 0 for none, and 1 to 4 for bronze to crystal. */
 export const medalOf = ({ medals }: RunPlan, millis: number | undefined): number => (millis === undefined ? 0 : medals.filter((limit) => millis <= limit).length);
+
+/** Version 3.5.0 has written over the best time of many players, but not over the tape of that ride. A time from a tape is not exact to the last thousandths: close to the best time it is the same ride. */
+export function restore(profile: Profile, route: string, millis: number): void {
+  if (!(millis < (profile.best[RUN.id] ?? Infinity) - 10)) return;
+  profile.best[RUN.id] = millis;
+  profile.runs = fastest([...profile.runs, { slope: RUN.id, route, millis }]);
+}
 
 /** What a ride has brought, for the panel at its end. */
 export interface Outcome {
@@ -69,9 +80,6 @@ export interface Outcome {
   /** The medal of this ride, and the best one before it. */
   medal: number;
   had: number;
-  /** The place of the best time on the start list, now and before. */
-  rank: number;
-  rankBefore: number | null;
 }
 
 /** Writes a finished ride into the profile. */
@@ -79,7 +87,7 @@ export function bank(profile: Profile, run: RunPlan, millis: number, good: numbe
   const before = profile.best[run.id] ?? null;
   const record = before === null || millis < before;
   if (record) profile.best[run.id] = millis;
-  profile.runs = fastest([...profile.runs, { route, millis }]);
+  profile.runs = fastest([...profile.runs, { slope: run.id, route, millis }]);
   profile.rides += 1;
   profile.landings += good;
   return {
@@ -89,7 +97,5 @@ export function bank(profile: Profile, run: RunPlan, millis: number, good: numbe
     record,
     medal: medalOf(run, millis),
     had: medalOf(run, before ?? undefined),
-    rank: rankOf(run, profile.best[run.id]!),
-    rankBefore: before === null ? null : rankOf(run, before),
   };
 }

@@ -25,9 +25,13 @@ export interface Tree {
 const KINDS = 3;
 
 /** The lines through the glade are free for so many metres to each side. */
-const FREE = 2.7;
+const FREE = 3.2;
 /** Trunks in the glade are at least so far apart: room to change one's mind. */
-const APART = 4.2;
+const APART = 4;
+/** The clearing of a kicker in the wood is small. It begins so many metres before its foot and ends so many behind its landing, and it is wider than the kicker by so many to each side. */
+const CLEAR_BEFORE = 12;
+const CLEAR_BEHIND = 10;
+const CLEAR_BESIDE = 1.4;
 
 export function plantTrees(ground: Ground): Tree[] {
   const { course } = ground;
@@ -36,10 +40,27 @@ export function plantTrees(ground: Ground): Tree[] {
   const left = through(plan.leftWoods);
   const right = through(plan.rightWoods);
   const towers = towersOf(ground);
+  const clearings = ground.kickers.filter(({ gap, x, y }) => gap > 0 && course.lane(x, y) < 0);
   const trees: Tree[] = [];
   const near = new Map<number, Tree[]>();
   const spot = { z: 0, gx: 0, gy: 0 };
   const cell = 2.9;
+  const put = (tree: Tree): void => {
+    trees.push(tree);
+    const key = Math.floor(tree.y / 8) * 1000 + Math.floor(tree.x / 8);
+    const list = near.get(key);
+    if (list) list.push(tree);
+    else near.set(key, [tree]);
+  };
+  // First those of the plan: they hide a lip, stand beside a flight, or wait behind a landing.
+  plan.jumps.forEach(({ trees: own = [] }, k) => {
+    const { x: lipX, y: lipY, dx, dy } = ground.kickers[k]!;
+    own.forEach(([beyond, right], n) => {
+      const [x, y] = [lipX + dx * beyond + dy * right, lipY + dy * beyond - dx * right];
+      const luck = (hash(k, n, plan.seed + 6) & 4095) / 4095;
+      put({ x, y, z: heightAt(ground, x, y) - 0.15, high: 15 + 5 * luck, kind: hash(k, n, 77) % KINDS, own: luck, dark: 0 });
+    });
+  });
   const from = Math.ceil((-BEFORE + 6) / cell);
   const to = Math.floor((plan.long + 124) / cell);
   for (let j = from; j <= to; j += 1) {
@@ -52,8 +73,11 @@ export function plantTrees(ground: Ground): Tree[] {
       const woods = y > glade.from && y < glade.to;
       const inside = woods && Math.abs(side) < course.wide(y) + 3;
       if (course.threads(y).some((one) => Math.abs(one - x) < FREE + 0.5 * luck)) continue;
-      // Who flies does not steer much: a small clearing lies behind every jump in the wood.
-      if (plan.jumps.some(({ at, cut }) => cut === undefined && y > at - 14 && y < at + 62 && Math.abs(side) < 5 + 0.05 * Math.max(0, y - at))) continue;
+      // Who flies does not steer much: every kicker in the wood stands in a clearing. What waits behind the landing is in the plan.
+      if (clearings.some((kicker) => {
+        const along = (x - kicker.x) * kicker.dx + (y - kicker.y) * kicker.dy;
+        return along > -kicker.long - CLEAR_BEFORE && along < kicker.gap + kicker.landing + CLEAR_BEHIND && Math.abs((x - kicker.x) * kicker.dy - (y - kicker.y) * kicker.dx) < kicker.half + kicker.soft + CLEAR_BESIDE + 0.05 * Math.max(0, along);
+      })) continue;
       // The middle run has no edge where trees stand in it: there only the other runs count.
       const out = Math.min(...course.lanes.map((lane) => (y >= lane.from && y <= lane.to ? Math.abs(x - lane.way(y)) - lane.wide(y) : 99)), woods ? 99 : course.out(x, y));
       const between = course.lanes.some((lane) => y > lane.from && y < lane.to && (x - lane.way(y)) * side < 0);
@@ -74,7 +98,7 @@ export function plantTrees(ground: Ground): Tree[] {
       if (plan.boulders.some((rock) => Math.hypot(rock.at - y, rock.side + course.way(rock.at) - x) < rock.size + 2)) continue;
       const own = (hash(j, i, plan.seed + 5) & 4095) / 4095;
       const edge = step(16, 3, out);
-      const high = (10 + 11 * own ** 1.4) * (1 - 0.3 * edge * (1 - own)) * (0.84 + 0.3 * group) * (inside ? 0.82 : 1);
+      const high = (10 + 11 * own ** 1.4) * (1 - 0.3 * edge * (1 - own)) * (0.84 + 0.3 * group);
       const key = Math.floor(y / 8) * 1000 + Math.floor(x / 8);
       let close = false;
       for (let b = -1; b <= 1 && !close; b += 1) {
@@ -83,11 +107,7 @@ export function plantTrees(ground: Ground): Tree[] {
         }
       }
       if (close) continue;
-      const tree: Tree = { x, y, z: heightAt(ground, x, y) - 0.15, high, kind: hash(i, j, 77) % KINDS, own, dark: 0 };
-      trees.push(tree);
-      const list = near.get(key);
-      if (list) list.push(tree);
-      else near.set(key, [tree]);
+      put({ x, y, z: heightAt(ground, x, y) - 0.15, high, kind: hash(i, j, 77) % KINDS, own, dark: 0 });
     }
   }
   return trees.sort((a, b) => a.y - b.y);

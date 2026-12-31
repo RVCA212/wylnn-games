@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lineOf, noteOf } from '../src/sim/compare';
-import { BEAT, lengthOf, momentOf, packTape, placeAt, timeAt, unpackTape } from '../src/sim/tape';
+import { BEAT, lengthOf, millisOf, momentOf, packTape, placeAt, timeAt, unpackTape } from '../src/sim/tape';
 import { RUN } from '../src/world/runs';
 import { done, dropped, nobody, play, racerOf } from './support/ride';
 
@@ -52,6 +52,17 @@ describe('a ride on tape', () => {
     for (let i = 0; i < tape.count; i += 9) {
       const [a, b] = [placeAt(tape, i), placeAt(session.recorder.tape, i)];
       expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeLessThan(0.02);
+    }
+  });
+
+  it('knows its time, also when it comes from the save', () => {
+    for (const lands of [0.05, 0.16, null]) {
+      const session = ridden(lands);
+      expect(millisOf(session.recorder.tape, RUN.long + 50)).toBe(Infinity);
+      // The results come a moment after the finish line.
+      play(session, nobody, 1);
+      const tape = unpackTape(packTape(session.recorder.tape, session.millis! / 1000))!;
+      expect(Math.abs(millisOf(tape, RUN.long) - session.millis!)).toBeLessThan(5);
     }
   });
 

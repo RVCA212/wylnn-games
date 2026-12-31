@@ -179,10 +179,10 @@ describe('what there is to read', () => {
     const later = new Set<string>();
     run(show, () => show.session.millis !== null, { cuts: [0] }, () => {
       for (const cue of show.session.cues.splice(0)) for (const one of [hud, other]) tell(one, cue, show.clock, false);
-      seen.add(noteNow(hud, show, NEW)?.text.replace(/\d/, '?') ?? '');
-      later.add(noteNow(other, show, OLD)?.text.replace(/\d/, '?') ?? '');
+      seen.add(noteNow(hud, show, NEW)?.text.replace(/\d+/, '?') ?? '');
+      later.add(noteNow(other, show, OLD)?.text.replace(/\d+/, '?') ?? '');
     });
-    expect([...seen].sort()).toEqual(['', 'Perfect landing, +? mph', 'Slide your left thumb to steer', 'Tap to jump', 'Tap when the ring closes']);
+    expect([...seen].sort()).toEqual(['', 'Perfect landing, +? mph', 'Push the stick left or right to turn', 'Tap to jump', 'Tap when the ring closes']);
     expect([...later].sort()).toEqual(['', 'Perfect landing, +? mph']);
     expect(noteNow(hud, show, NEW)).toBeNull();
   });

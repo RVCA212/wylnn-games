@@ -6,8 +6,8 @@ portrait with two thumbs. Built with three.js on WebGPU.
 - `src/world`: the slope. `runs.ts` has its plan: the three runs, how steep they are, ramps, cliffs, trees and medals. `ground.ts` is the snow as
   the rules see it, `place.ts` the file that the slope comes in, `massif.ts` the mountain it lies on, `light.ts` the sun and the colors of the morning.
 - `src/sim`: the rules, without any drawing: the ride (`racer.ts`), one way down with its clock and landings (`session.ts`), the tape that the
-  ghost and the replay come from (`tape.ts`), where time was won and lost (`compare.ts`), medals, own times and the start list (`profile.ts`,
-  `field.ts`), how the racer holds themself and falls (`body.ts`, `fall.ts`), the cameras (`camera.ts`, `views.ts`, `replay.ts`). `show.ts` puts all
+  ghost and the replay come from (`tape.ts`), where time was won and lost (`compare.ts`), medals and own times (`profile.ts`),
+  how the racer holds themself and falls (`body.ts`, `fall.ts`), the cameras (`camera.ts`, `views.ts`, `replay.ts`). `show.ts` puts all
   that is on screen together, from the title to the results.
 - `src/render`: the 3D picture. `stage.ts` puts it together. `look.ts` is the light for every material, `snow.ts` the piste, `cliffs.ts` the rock,
   `racer.ts` the racer and the ghost, `massif.ts` the whole mountain, `line.ts` the ridden line on it, `vista.ts` the mountains far away, `ring.ts` the
@@ -21,11 +21,11 @@ portrait with two thumbs. Built with three.js on WebGPU.
 | The player | The racer |
 |---|---|
 | Taps anywhere | Pushes out of the start, and the clock runs. |
-| Slides the left thumb over the arrows | Carves to that side: the farther, the harder. The arrows come to wherever the thumb is. |
-| Lets go of the arrows | Sits low: a tuck, and the fastest there is. |
+| Pushes the stick to the left or to the right | Carves to that side: the farther, the harder. The stick stays in its place, but the thumb can come down anywhere on that half. |
+| Holds the stick in the middle or straight up, or lets go of it | Goes straight on and sits low: a tuck, and the fastest there is. |
 | Holds Brake | Brakes. |
 | Taps Jump just before an edge or a lip | Jumps. The closer to the lip, the higher. |
-| Taps it in the air, when the ring closes | Lands. A perfect landing gives speed, a missed one takes some and makes the skis shake. |
+| Taps it in the air, when the ring closes | Lands. A perfect landing gives up to 18 miles an hour, the more the longer the flight was. A bad one takes up to as much and makes the skis shake (`MOST` in `racer.ts`). |
 
 - **Only the time counts.** There are no points. Bronze, silver, gold and crystal are times (`medals` in `runs.ts`), and every run counts on the same clock.
 - **The line is the game.** Up to about three quarters of the way out the edges hold and a turn is almost free. Beyond that the skis slide: tighter, but
@@ -33,12 +33,12 @@ portrait with two thumbs. Built with three.js on WebGPU.
 - **Mistakes are short.** Trees, rocks and landings that are too hard are a fall, and less than two seconds later the racer is on the way again, with
   the clock still running. Who only brushes a tree loses speed.
 - **A break is fair.** The app's own menu, a call or the pause button stop the clock, and the ride only goes on with the next touch: nobody comes back
-  at 80 miles an hour without a thumb on the arrows.
+  at 80 miles an hour without a thumb on the stick.
 - **The ghost** is the best ride so far. Under the clock one reads all the time how far ahead or behind it one is.
 - **After the finish** the whole mountain comes into view with the ridden line on it, and tags at the start and at the place that decided the ride.
   The replay shows the ride once more as television would: from the edge of the slope, from the foot of a cliff, from the side, from behind.
-- **The start list** is the ski club: 23 racers with a time each (`field.ts`). They are made up, so there is always somebody a little
-  faster. The list of all players is another one: it comes from the leaderboard of Wylnn, if there is a connection. Beside it are the player's own fastest rides.
+- **The leaderboard** has real players only: it comes from Wylnn, if there is a connection. After a ride the panel shows the player's place on it.
+  Beside the list are the player's own fastest rides.
 - **The rules know nothing of the picture**: `stepSession` goes in steps of its own, so a phone with 60 and one with 120 frames a second plays the
   same, and the time is measured finer than a frame.
 
@@ -46,16 +46,18 @@ portrait with two thumbs. Built with three.js on WebGPU.
 
 Evergreen is 1100 metres long, and more than 8,000 trees stand on it. From an open shoulder over the clouds it tips into the wood, where the three runs part, and under
 the wood they come together again on the way to the finish. **There are no signs.** One sees where one is going: the wood stands in the middle, tall
-flags on the ramps at the left, and towers of rock beside the cliffs at the right.
+flags on the ramps at the left and on the kickers in the wood, and towers of rock beside the cliffs at the right.
 
 | Run | Where | What it is | A clean ride by the test racer |
 |---|---|---|---|
-| The Trees | middle | The straightest way, right through the wood. Two lines wind between the trees and cross again and again (`glade` in `runs.ts`). Out of the wind it is the fastest, if one misses the trees. | 34.4 s |
-| The Ramps | left | Wide and groomed. Three ramps, each over four metres high with a blue lip: more than two seconds in the air, and a long clean landing. | 35.6 s |
-| The Cliffs | right | Three steps of rock right across the run, 5.5, 8 and 10.5 metres deep. One flies out through the gap between the towers. | 35.8 s |
+| The Trees | middle | The straightest way, right through a dense wood. Two lines wind between the trees (`glade` in `runs.ts`), one faster than the other, and come together at two crooked kickers: the snow leans to one side there, the lip is tilted and points out of the way, a tree hides it, and more trees stand right behind the landing. One has to brake: up to about 75 miles an hour one gets round them, and flat out one does not: behind the first kicker that is a touch, behind the second one a fall. At the end the snow drops away over rocks, without a kicker. With perfect landings it is the fastest way. Without a push at the lips it is the slowest of the three. | 35.0 s |
+| The Ramps | left | Wide and groomed. Two ramps more than 400 metres apart, each over four metres high with a blue lip: more than two seconds in the air, a long clean landing, and 18 miles an hour for a perfect one. Between them the run bends to the right and to the left, and the second ramp stands across the fall of the slope. | 35.2 s |
+| The Cliffs | right | Three steps of rock right across the run, 5.5, 8 and 10.5 metres deep. One flies out through the gap between the towers. | 35.5 s |
 
-On the leaderboard every slope has its own list, and a list keeps its rules. So a slope that has changed gets a new `id`, and an old one never comes back:
-`cloudbreak`, the slope of version 2, has to stay among the choices in `wylnn.json`.
+On the leaderboard every slope has its own list, by its `id`. **A change to the slope keeps the `id`**, and so everybody keeps their place, their best time and their ghost. A new `id` takes
+all of that away from every player: it is only for a slope that is a different one, and only when that is what is wanted. A list keeps its rules, so all names that ever were have to stay among the choices
+in `wylnn.json`: `cloudbreak`, the slope of version 2, `evergreen`, the first Evergreen with its three ramps, `evergreen-2`, the one with straight kickers in the wood, and `evergreen-4`, the name that the slope
+of today had in version 3.5.0 only. Its name is `evergreen-3`. What was saved under the other name still counts (`NAMES` in `profile.ts`).
 
 ## What keeps it fast
 

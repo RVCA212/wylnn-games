@@ -1,4 +1,5 @@
 /** The snow of a slope: how high it is at a place, and how it leans. The skis, the camera and the picture all ask here. */
+import { clamp } from '../math/numbers';
 import { BEFORE, GRID, HALF, KICKERS, courseOf, type Course, type Jump, type Kicker, type RunPlan } from './runs';
 
 /** A place on the snow. */
@@ -16,6 +17,8 @@ export interface PlacedKicker extends Kicker {
   /** The way it points: to the right, and down. */
   dx: number;
   dy: number;
+  /** See `Jump`. */
+  tilt: number;
 }
 
 export interface Ground {
@@ -31,10 +34,9 @@ export function placeKickers(course: Course): PlacedKicker[] {
   const { jumps, cliffs } = course.plan;
   // The snow bends down a little before the edge of a cliff.
   const edges = cliffs.map(({ at, cut }): Jump => ({ at: at - 1, side: 0, size: 'E', cut }));
-  return [...jumps, ...edges].map(({ at, side, size, cut = -1 }) => {
-    const lean = course.bend(cut, at);
-    const l = 1 / Math.hypot(lean, 1);
-    return { ...KICKERS[size], x: course.middle(cut, at) + side, y: at, dx: lean * l, dy: l };
+  return [...jumps, ...edges].map(({ at, side, size, cut = -1, turn = 0, tilt = 0 }) => {
+    const way = Math.atan(course.bend(cut, at)) + (turn * Math.PI) / 180;
+    return { ...KICKERS[size], x: course.middle(cut, at) + side, y: at, dx: Math.sin(way), dy: Math.cos(way), tilt };
   });
 }
 
@@ -43,8 +45,8 @@ export function createGround(plan: RunPlan, cols: number, rows: number, heights:
   return { course, cols, rows, heights, kickers: placeKickers(course) };
 }
 
-/** How soft the edges at the sides of a kicker are. */
-const EDGE = 0.9;
+/** How much of its height a kicker has so far to the right of its middle. */
+const share = ({ tilt, half }: PlacedKicker, across: number): number => 1 + tilt * clamp(across / half, -1.3, 1.3);
 
 /** How high a kicker stands over the snow at a place, 0 outside of it. The slopes go into `out` when it is given, those of its soft edges only with `edges`. */
 export function kickerAt(kicker: PlacedKicker, x: number, y: number, out?: Spot, edges = false): number {
@@ -53,14 +55,15 @@ export function kickerAt(kicker: PlacedKicker, x: number, y: number, out?: Spot,
   const along = rx * kicker.dx + ry * kicker.dy + kicker.long;
   if (along <= 0 || along > kicker.long) return 0;
   const across = rx * kicker.dy - ry * kicker.dx;
-  const inside = (kicker.half + EDGE - Math.abs(across)) / EDGE;
+  const inside = (kicker.half + kicker.soft - Math.abs(across)) / kicker.soft;
   if (inside <= 0) return 0;
   const root = Math.sqrt(kicker.radius * kicker.radius - along * along);
-  const rise = kicker.radius - root;
+  const part = share(kicker, across);
+  const rise = (kicker.radius - root) * part;
   const edge = inside >= 1 ? 1 : inside * inside * (3 - 2 * inside);
   if (out) {
-    const up = (along / root) * edge;
-    const aside = inside >= 1 || !edges ? 0 : ((rise * 6 * inside * (1 - inside)) / EDGE) * (across > 0 ? -1 : 1);
+    const up = (along / root) * edge * part;
+    const aside = inside >= 1 || !edges ? 0 : ((rise * 6 * inside * (1 - inside)) / kicker.soft) * (across > 0 ? -1 : 1);
     out.gx += up * kicker.dx + aside * kicker.dy;
     out.gy += up * kicker.dy - aside * kicker.dx;
   }
@@ -77,12 +80,16 @@ export interface Wall {
   over: number;
 }
 
+/** Shoulders that are longer than this are no wall. */
+const STEEP = 1.5;
+
 export function wallAt(kickers: readonly PlacedKicker[], x: number, y: number): Wall | null {
   for (const kicker of kickers) {
+    if (kicker.soft > STEEP) continue;
     const [rx, ry] = [x - kicker.x, y - kicker.y];
     const along = rx * kicker.dx + ry * kicker.dy + kicker.long;
     const across = rx * kicker.dy - ry * kicker.dx;
-    const over = kicker.half + EDGE - Math.abs(across);
+    const over = kicker.half + kicker.soft - Math.abs(across);
     if (along > 0 && along <= kicker.long && over > 0) return { kicker, hand: across < 0 ? -1 : 1, high: kicker.radius - Math.sqrt(kicker.radius * kicker.radius - along * along), over };
   }
   return null;
@@ -95,13 +102,14 @@ const HOOD_BESIDE = 4;
 /** How high the jumps lift the one who films: up with their snow, on over the lip, and softly down behind it. */
 export function hoodAt(kickers: readonly PlacedKicker[], x: number, y: number): number {
   let most = 0;
-  for (const { x: lipX, y: lipY, dx, dy, long, radius, half } of kickers) {
+  for (const kicker of kickers) {
+    const { x: lipX, y: lipY, dx, dy, long, radius, half } = kicker;
     const [rx, ry] = [x - lipX, y - lipY];
     const past = rx * dx + ry * dy;
     if (past < -long || past > HOOD_BEHIND) continue;
     const beside = (half + HOOD_BESIDE - Math.abs(rx * dy - ry * dx)) / HOOD_BESIDE;
     if (beside <= 0) continue;
-    const share = beside >= 1 ? 1 : beside * beside * (3 - 2 * beside);
+    const part = (beside >= 1 ? 1 : beside * beside * (3 - 2 * beside)) * share(kicker, rx * dy - ry * dx);
     const along = Math.min(past, 0) + long;
     const root = Math.sqrt(radius * radius - along * along);
     let high = radius - root;
@@ -110,7 +118,7 @@ export function hoodAt(kickers: readonly PlacedKicker[], x: number, y: number): 
       // It leaves the lip as steeply as one rides over it.
       high = high * (2 * t * t * t - 3 * t * t + 1) + (along / root) * HOOD_BEHIND * (t * t * t - 2 * t * t + t);
     }
-    most = Math.max(most, high * share);
+    most = Math.max(most, high * part);
   }
   return most;
 }

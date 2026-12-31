@@ -163,10 +163,10 @@ const RUN_UP = 60;
 /** Where there is no ramp. */
 const NO_RAMP = 99;
 
-/** The soft shoulders of a jump, in metres to the side of its level part. */
-const SHOULDER = [0, 0.2, 0.4, 0.6, 0.8, 0.94];
+/** The soft shoulders of a jump: how far out on them, from its level part to where they end. */
+const SHOULDER = [0, 0.22, 0.44, 0.67, 0.89, 1.04];
 
-/** The jumps of a slope, built of the same snow. The lines on them are part of the snow's look: only the ramps have some. */
+/** The jumps of a slope, built of the same snow. The lines on them are part of the snow's look: a ramp has them at its sides and on its lip, a kicker in the wood only on its lip. */
 function kickerShape(ground: Ground): THREE.BufferGeometry {
   const position: number[] = [];
   const lay: number[] = [];
@@ -180,14 +180,14 @@ function kickerShape(ground: Ground): THREE.BufferGeometry {
     const high = kickerAt(kicker, x, y, spot, true);
     position.push(x, y, spot.z + high * (1 - lower) - lower * 0.4 - (high < 0.01 ? 0.03 : 0));
     // The wall under the lip looks down the valley.
-    lay.push(wall ? -kicker.dx * 7 : spot.gx, wall ? -kicker.dy * 7 : spot.gy, 0, kicker.half !== KICKERS.L.half ? NO_RAMP : wall ? -lower * (high + 0.4) : kicker.long - along);
-    // The machines have made it, and nothing is drawn on it.
-    course.push(across, kicker.half + 0.62 - Math.abs(across), 9, 1);
+    lay.push(wall ? -kicker.dx * 7 : spot.gx, wall ? -kicker.dy * 7 : spot.gy, 0, wall ? -lower * (high + 0.4) : kicker.long - along);
+    // The machines have made the ramps, and shovels the kickers. Nothing else is drawn on it.
+    course.push(across, kicker.half + kicker.soft - 0.28 - Math.abs(across), 9, kicker.half === KICKERS.L.half ? 1 : 0);
   };
   for (const kicker of ground.kickers) {
     // The edge of a cliff is as good as level with the snow.
     if (!kicker.gap) continue;
-    const sides = [...SHOULDER.map((out) => kicker.half + out).reverse(), ...Array.from({ length: 5 }, (_, i) => (kicker.half * (4 - i)) / 5)];
+    const sides = [...SHOULDER.map((out) => kicker.half + out * kicker.soft).reverse(), ...Array.from({ length: 5 }, (_, i) => (kicker.half * (4 - i)) / 5)];
     const across = [...sides.map((side) => -side), ...sides.slice(0, -1).reverse()];
     const steps = Math.ceil(kicker.long / 0.55);
     const from = position.length / 3;

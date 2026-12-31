@@ -9,57 +9,72 @@ function pads(swapped = false): Pads {
   return made;
 }
 
-function read(from: Pads, dt = 1 / 60): Input {
+function read(from: Pads): Input {
   const input: Input = { steer: 0, brake: 0, tap: false };
-  readPads(from, dt, input);
+  readPads(from, input);
   return input;
 }
 
-describe('the arrows', () => {
-  it('steer as far as the thumb slides, and on an arrow as hard as the edges hold', () => {
+describe('the stick', () => {
+  it('steers as far as the thumb slides, and as hard as the edges hold at `hold`', () => {
     const now = pads();
-    const { restX: x, restY: y, apart } = now;
+    const { restX: x, restY: y, hold } = now;
     touchPads(now, [{ id: 1, x, y }]);
     expect(read(now)).toEqual({ steer: 0, brake: 0, tap: false });
-    touchPads(now, [{ id: 1, x: x + apart / 2, y }]);
+    touchPads(now, [{ id: 1, x: x + hold * 0.59, y }]);
     expect(read(now).steer).toBeCloseTo(HOLDS / 2, 5);
-    touchPads(now, [{ id: 1, x: x + apart, y }]);
+    touchPads(now, [{ id: 1, x: x + hold, y }]);
     expect(read(now).steer).toBeCloseTo(HOLDS, 5);
-    touchPads(now, [{ id: 1, x: x - apart * 1.7, y }]);
+    touchPads(now, [{ id: 1, x: x - hold * 1.7, y }]);
     expect(read(now)).toEqual({ steer: -1, brake: 0, tap: false });
     touchPads(now, []);
     expect(read(now)).toEqual({ steer: 0, brake: 0, tap: false });
   });
 
-  it('steer at once when the thumb comes down on one of them', () => {
+  it('steers at once when the thumb comes down on one side of it', () => {
     for (const hand of [-1, 1]) {
       const now = pads();
-      touchPads(now, [{ id: 1, x: now.restX + hand * now.apart, y: now.restY }]);
+      touchPads(now, [{ id: 1, x: now.restX + hand * now.hold, y: now.restY }]);
       expect(read(now).steer).toBeCloseTo(hand * HOLDS, 5);
     }
   });
 
-  it('come to a thumb that lands anywhere on their half, and go home afterwards', () => {
+  it('goes straight in the middle, also when the thumb trembles or points straight up', () => {
     const now = pads();
-    touchPads(now, [{ id: 3, x: 150, y: 500 }]);
-    expect([now.midX, now.midY]).toEqual([150, 500]);
-    expect(read(now)).toMatchObject({ steer: 0, brake: 0 });
-    touchPads(now, [{ id: 3, x: 150 + now.apart, y: 480 }]);
-    expect(read(now).steer).toBeCloseTo(HOLDS, 5);
-    dropPads(now);
-    for (let i = 0; i < 60; i += 1) read(now);
-    expect(now.midX).toBeCloseTo(now.restX, 1);
-    expect(now.midY).toBeCloseTo(now.restY, 1);
+    const { restX: x, restY: y, hold } = now;
+    for (const [dx, dy] of [[0, 0], [hold * 0.15, 0], [-hold * 0.15, 4], [0, -hold], [3, -hold * 1.5], [0, -200]] as const) {
+      touchPads(now, [{ id: 1, x: x + dx, y: y + dy }]);
+      expect(Math.abs(read(now).steer)).toBe(0);
+      expect(Math.hypot(now.thumb, now.thumbY)).toBeLessThan(now.baseRadius);
+    }
+    // Up and to a side still turns.
+    touchPads(now, [{ id: 1, x: x - hold, y: y - 200 }]);
+    expect(read(now).steer).toBeCloseTo(-HOLDS, 5);
   });
 
-  it('come along with a thumb that goes far, so that the way back is short', () => {
+  it('steers from wherever the thumb lands on its half, and stays in its place', () => {
     const now = pads();
-    const { restX: x, restY: y, apart } = now;
+    const place = [now.restX, now.restY];
+    touchPads(now, [{ id: 3, x: 150, y: 500 }]);
+    expect([now.thumb, now.thumbY]).toEqual([0, 0]);
+    expect(read(now)).toMatchObject({ steer: 0, brake: 0 });
+    touchPads(now, [{ id: 3, x: 150 + now.hold, y: 480 }]);
+    expect(read(now).steer).toBeCloseTo(HOLDS, 5);
+    expect([now.restX, now.restY]).toEqual(place);
+    dropPads(now);
+    expect([now.restX, now.restY, now.thumb, now.thumbY]).toEqual([...place, 0, 0]);
+  });
+
+  it('does not come along with a thumb that goes far: its middle stays straight on', () => {
+    const now = pads();
+    const { restX: x, restY: y, hold } = now;
     touchPads(now, [{ id: 1, x, y }]);
     touchPads(now, [{ id: 1, x: x + 140, y }]);
     expect(read(now).steer).toBe(1);
-    touchPads(now, [{ id: 1, x: x + 140 - apart * 2.2, y }]);
-    expect(read(now).steer).toBeLessThan(-0.4);
+    expect([now.restX, now.restY]).toEqual([x, y]);
+    expect(now.thumb).toBeCloseTo(hold * 1.6, 5);
+    touchPads(now, [{ id: 1, x, y }]);
+    expect(read(now).steer).toBe(0);
   });
 });
 
@@ -125,7 +140,7 @@ describe('the places of the controls', () => {
       for (const swapped of [false, true]) {
         const now = createPads();
         placePads(now, width, height, bottom, swapped);
-        const circles = [[now.restX - now.apart, now.restY, now.arrowRadius], [now.restX + now.apart, now.restY, now.arrowRadius], [now.jumpX, now.jumpY, now.jumpRadius], [now.brakeX, now.brakeY, now.brakeRadius]] as const;
+        const circles = [[now.restX, now.restY, now.baseRadius], [now.jumpX, now.jumpY, now.jumpRadius], [now.brakeX, now.brakeY, now.brakeRadius]] as const;
         for (const [x, y, radius] of circles) {
           expect(x - radius).toBeGreaterThan(8);
           expect(x + radius).toBeLessThan(width - 8);
@@ -134,7 +149,10 @@ describe('the places of the controls', () => {
         circles.forEach(([x, y, radius], i) => {
           for (const other of circles.slice(i + 1)) expect(Math.hypot(x - other[0], y - other[1])).toBeGreaterThan(radius + other[2] + 4);
         });
-        expect(now.arrowRadius).toBeGreaterThan(29);
+        // The knob goes a little over the edge of its plate.
+        const out = now.hold * 1.6 + now.knobRadius;
+        expect(Math.min(now.restX, width - now.restX) - out).toBeGreaterThan(8);
+        expect(now.baseRadius).toBeGreaterThan(55);
         expect(now.jumpRadius).toBeLessThan(60);
       }
     }

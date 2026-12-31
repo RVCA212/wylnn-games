@@ -257,6 +257,14 @@ const people = (seconds, seed) => {
   write('pop', pop, 0.75);
 }
 {
+  // New speed after a landing: the wind swells up, and settles again.
+  const rush = make(1.1);
+  const sweep = (from, to) => (t) => from + (to - from) * smooth(0, 0.3, t) * (1 - 0.6 * smooth(0.35, 1.1, t));
+  add(rush, shape(filter(noise(1.1, 121), 'band', sweep(420, 1900), 0.9), swell(1.08, 0.25, 1.5)), 1);
+  add(rush, shape(filter(noise(1.1, 122), 'low', sweep(200, 520), 0.8), swell(1.08, 0.3, 1.5)), 0.8);
+  write('rush', rush, 0.75);
+}
+{
   // Snow is pressed together under the skis.
   const land = make(0.5);
   add(land, shape(tone(0.5, (t) => 50 + 85 * Math.exp(-t / 0.035)), strike(0.003, 0.08)), 1);

@@ -8,11 +8,11 @@ import { createSharpness, watchPace } from './render/sharpness';
 import { createStage, type Stage } from './render/stage';
 import { feelCue } from './sim/camera';
 import { GO, createHud, dialsOf, noteNow, tell, type Note } from './sim/hud';
-import { bank, newProfile, readProfile, type Outcome, type Profile } from './sim/profile';
+import { NAMES, bank, newProfile, readProfile, restore, type Outcome, type Profile } from './sim/profile';
 import type { Input } from './sim/racer';
 import type { Tally } from './sim/session';
 import { again, callOf, createShow, endsOf, home, leaveGate, playAgain, rise, shownOf, stepShow, survey, type Show } from './sim/show';
-import { packTape, routeOf, unpackTape, type Tape } from './sim/tape';
+import { millisOf, packTape, routeOf, unpackTape, type Tape } from './sim/tape';
 import { onPicture } from './sim/views';
 import { timeText } from './sim/words';
 import { createLoops, hum, playCue, playSign } from './sounds';
@@ -33,7 +33,7 @@ import { readScenery } from './worlds';
 
 /** Save data keys: what the game remembers about the player, and the tape of the best ride. */
 const PROFILE_KEY = 'profile';
-const TAPE_KEY = `ghost:${RUN.id}`;
+const tapeKey = (slope: string): string => `ghost:${slope}`;
 /** Milliseconds until a white veil is over the picture, and until it is gone again. */
 const VEIL_IN = 140;
 const VEIL_OUT = 340;
@@ -54,7 +54,7 @@ function dashOf(width: number, height: number, insets: Insets, pads: Pads): Dash
   const size = Math.min(1.3, width / 390);
   const [left, top] = [insets.left, insets.top + 12];
   const wayTop = Math.max(top + 142 * size, height * 0.26);
-  return { clockX: left + 130 * size, speedX: left + 260 * size, top, wayX: left + 34 * size, wayTop, wayLow: pads.restY - pads.arrowRadius - Math.max(28, height * 0.13), size };
+  return { clockX: left + 130 * size, speedX: left + 260 * size, top, wayX: left + 34 * size, wayTop, wayLow: pads.restY - pads.baseRadius - Math.max(28, height * 0.13), size };
 }
 
 type Phase = 'loading' | 'no3d' | 'title' | 'ride' | 'pause' | 'result' | 'replay';
@@ -97,7 +97,7 @@ function Play({ profile, width, height, insets }: PlayProps) {
     /** The best ride. */
     tape: null as Tape | null,
     input: { steer: 0, brake: 0, tap: false } as Input,
-    /** After a break the ride stands still until the first touch, so that nobody races without a thumb on the arrows. */
+    /** After a break the ride stands still until the first touch, so that nobody races without a thumb on the stick. */
     waits: false,
     loops: createLoops(),
     hud: createHud(),
@@ -168,12 +168,15 @@ function Play({ profile, width, height, insets }: PlayProps) {
       const now = held.current;
       const picture = stage.current;
       if (!picture) return;
-      const [scenery, tape] = await Promise.all([readScenery(), storage.get(TAPE_KEY).then(unpackTape, () => null)]);
+      const [scenery, tapes] = await Promise.all([readScenery(), Promise.all(NAMES.map((name) => storage.get(tapeKey(name)).then(unpackTape, () => null)))]);
       if (stage.current !== picture) return;
       await picture.load(scenery, progress);
       if (stage.current !== picture) return;
+      const { course } = scenery.place.ground;
+      const [ride] = tapes.flatMap((tape) => (tape ? [{ tape, millis: millisOf(tape, RUN.long) }] : [])).sort((a, b) => a.millis - b.millis);
+      if (ride) restore(profile, course.nameOf(routeOf(ride.tape, course)), ride.millis);
       // A tape without its time is worth nothing.
-      now.tape = profile.best[RUN.id] ? tape : null;
+      now.tape = ride && profile.best[RUN.id] ? ride.tape : null;
       now.show = createShow(scenery.place, null);
     },
     [profile],
@@ -229,7 +232,7 @@ function Play({ profile, width, height, insets }: PlayProps) {
     const outcome = bank(profile, RUN, millis, tally.good, course.nameOf(routeOf(recorder.tape, course)));
     if (outcome.record) {
       now.tape = recorder.tape;
-      storage.set(TAPE_KEY, packTape(recorder.tape, millis / 1000)).catch(console.warn);
+      storage.set(tapeKey(RUN.id), packTape(recorder.tape, millis / 1000)).catch(console.warn);
     }
     save();
     show.happy = outcome.record || outcome.medal > outcome.had;
@@ -274,7 +277,7 @@ function Play({ profile, width, height, insets }: PlayProps) {
       const waits = phase === 'ride' && now.waits;
       const passed = phase === 'pause' || waits ? 0 : dt;
       if (passed > 0) {
-        readPads(pads, dt, now.input);
+        readPads(pads, now.input);
         stepShow(show, now.input, dt);
       }
       const { session } = show;

@@ -1,6 +1,6 @@
 /** The snow of a slope, made from its plan: the piste with its banks, the cuts, the waves, and the land beside them. */
 import { through } from '../../src/world/curve';
-import { step } from '../../src/math/numbers';
+import { clamp, step } from '../../src/math/numbers';
 import { createGround, type Ground } from '../../src/world/ground';
 import { AFTER, BEFORE, GRID, HALF, courseOf, rollsAt, type RunPlan } from '../../src/world/runs';
 import { fractal, noise } from '../mountains/noise';
@@ -13,6 +13,7 @@ export function shapeRun(plan: RunPlan): Ground {
   const left = through(plan.left);
   const right = through(plan.right);
   const bowl = through(plan.bowl);
+  const camber = through(plan.camber);
   const { seed } = plan;
 
   // The height of the middle of the piste, metre by metre.
@@ -31,11 +32,11 @@ export function shapeRun(plan: RunPlan): Ground {
     const at = j * GRID - BEFORE;
     // Near the start and behind the finish the land is calm.
     const calm = step(-10, 40, at) * step(plan.long + 60, plan.long - 20, at);
-    const ways: { x: number; wide: number; over: (at: number) => number; share: number; bowl: number }[] = [{ x: course.way(at), wide: course.wide(at), over: () => 0, share: 1, bowl: bowl(at) }];
+    const ways: { x: number; wide: number; over: (at: number) => number; share: number; bowl: number; camber: number }[] = [{ x: course.way(at), wide: course.wide(at), over: () => 0, share: 1, bowl: bowl(at), camber: camber(at) }];
     for (const lane of course.lanes) {
       if (at < lane.from - 20 || at > lane.to + 20) continue;
       // It comes out of the piste softly, and goes back into it the same way.
-      ways.push({ x: lane.way(at), wide: lane.wide(at), over: lane.over, bowl: 0.0011, share: step(lane.from - 20, lane.from + 10, at) * step(lane.to + 20, lane.to - 10, at) });
+      ways.push({ x: lane.way(at), wide: lane.wide(at), over: lane.over, bowl: 0.0011, camber: 0, share: step(lane.from - 20, lane.from + 10, at) * step(lane.to + 20, lane.to - 10, at) });
     }
     const lowest = Math.min(...ways.map(({ x, wide }) => x - wide));
     for (let i = 0; i < cols; i += 1) {
@@ -51,7 +52,7 @@ export function shapeRun(plan: RunPlan): Ground {
         const far = Math.max(0, Math.abs(x - way.x) - way.wide);
         const weight = way.share / (1 + (far / 2.4) ** 2) ** 2;
         // A groomed run is a shallow dish, the gully a deep one.
-        sum += weight * (way.over(crooked) + way.bowl * Math.min(Math.abs(x - way.x), way.wide + 4) ** 2);
+        sum += weight * (way.over(crooked) + way.bowl * Math.min(Math.abs(x - way.x), way.wide + 4) ** 2 + way.camber * clamp(x - way.x, -way.wide - 4, way.wide + 4));
         all += weight;
         if (far < out && way.share > 0.5) [out, near] = [far, way];
       }
@@ -71,7 +72,7 @@ export function shapeRun(plan: RunPlan): Ground {
       const wild = step(1, 13, out) * calm;
       high += wild * (fractal(x / 21, at / 24, seed + 40, 3, 0.5) * 2.3 + Math.max(0, noise(x / 9, at / 10, seed + 50)) * 1.5);
       high += (1 - wild) * calm * fractal(x / 26, at / 34, seed + 60, 2, 0.4) * 0.34;
-      high += rollsAt(plan, at) * step(9, 0, out);
+      high += rollsAt(plan, at) * step(9, 0, Math.abs(x - ways[0]!.x) - ways[0]!.wide);
       // The snow lies higher round a rock.
       for (const { at: y, side: off, size } of plan.boulders) {
         const far = Math.hypot(x - course.way(y) - off, at - y) / (size * 2.2);
