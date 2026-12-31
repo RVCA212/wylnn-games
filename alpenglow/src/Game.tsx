@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, PixelRatio, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { Canvas, useCanvasRef, type CanvasRef } from 'react-native-webgpu';
-import { onPause, online, storage, useGameLoop, useSafeAreaInsets, type Insets, type LeaderboardRun } from '@wylnn/sdk';
+import { onPause, online, storage, useGameLoop, useSafeAreaInsets, type Insets, type LeaderboardEntry, type LeaderboardRun } from '@wylnn/sdk';
 import { createSharpness, watchPace } from './render/sharpness';
 import { createStage, type Stage } from './render/stage';
 import { outfitOf } from './sim/outfits';
@@ -12,6 +12,7 @@ import { again, createShow, enter, shownOf, stepShow, type Show } from './sim/sh
 import type { Input } from './sim/rider';
 import type { Tally } from './sim/session';
 import { createLoops, hum, playCues, playSign } from './sounds';
+import { around, type Told } from './ui/around';
 import { Gear } from './ui/Gear';
 import { Hello } from './ui/Hello';
 import { Hud } from './ui/Hud';
@@ -69,7 +70,8 @@ function Play({ profile, width, height, insets }: PlayProps) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [hud, setHud] = useState<HudModel | null>(null);
   const [ending, setEnding] = useState<Ending | null>(null);
-  const [place, setPlace] = useState<number | null>(null);
+  /** The player on the list of all players after the ride, with the riders before and after. */
+  const [riders, setRiders] = useState<LeaderboardEntry[]>([]);
   /** The profile is one object that changes in place. This number goes up when it does, and the panels are drawn again. */
   const [version, setVersion] = useState(0);
   const [veil] = useState(() => new Animated.Value(0));
@@ -180,15 +182,19 @@ function Play({ profile, width, height, insets }: PlayProps) {
     const { session } = show;
     const outcome = bank(profile, run.id, session.tally, session.score);
     save();
-    setPlace(null);
+    setRiders([]);
     // Without a connection the game is the same, so nothing that goes wrong here stops it.
     if (session.score > 0) {
       const { entry } = now;
       entry
-        ?.then((ride) => ride?.submit({ score: session.score, run: run.id }))
-        .then((answer) => {
-          if (now.entry === entry) setPlace(answer?.boards.best?.rank ?? null);
-        }, console.warn);
+        ?.then(async (ride) => {
+          if (!ride) return;
+          const { boards } = await ride.submit({ score: session.score, run: run.id });
+          const told = (boards.best as Told | undefined)?.around;
+          const near = told ?? around(await online.leaderboards.top('best', { run: run.id }));
+          if (now.entry === entry) setRiders(near);
+        })
+        .catch(console.warn);
     }
     // Not before the camera has them over the panel.
     if (outcome.record) session.cheer = session.after + 0.8;
@@ -460,10 +466,11 @@ function Play({ profile, width, height, insets }: PlayProps) {
         <Result
           insets={insets}
           width={width}
+          height={height}
           run={run}
           outcome={ending.outcome}
           tally={ending.tally}
-          place={place}
+          riders={riders}
           hasNext={next !== undefined && next.opens <= diamondsOf(profile)}
           onAgain={restart}
           onNext={() => void toRuns(next)}

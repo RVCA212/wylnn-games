@@ -38,6 +38,9 @@ in portrait with two thumbs. Built with three.js on WebGPU.
   times. A fall ends it.
 - **A diamond at the top** stands for each big jump and fills when a trick was landed there. The three goals of a run give diamonds
   as well, those open runs, jackets and boards.
+- **After a run** the panel shows the player's place on the leaderboard, between the riders before and after. A place is that of the best ride.
+  Older versions of the Wylnn app give a game only the first ten places and the player's own, so there a rider is missing from place 10 on
+  (`src/ui/around.ts`).
 - **Mistakes are short.** Trees, rocks and a bad landing are a fall, and two seconds later the rider is on the way again. Beside the piste
   the bank leads back to it.
 - **The last three runs have harder rules** (`hard` in `runs.ts`), a step more on each: tighter gates, and a landing that is off is sooner a fall

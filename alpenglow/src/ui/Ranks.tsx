@@ -1,6 +1,6 @@
 /** The ten best riders of a run, and the player's own place when it is further down. */
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { online, type Insets, type LeaderboardEntry, type LeaderboardTop } from '@wylnn/sdk';
 import { RUNS, type RunPlan } from '../world/runs';
 import { BigButton, RoundButton } from './parts';
@@ -81,11 +81,11 @@ export function Ranks({ insets, height, first, onClose }: { insets: Insets; heig
   );
 }
 
-function Row({ entry }: { entry: LeaderboardEntry }) {
+export function Row({ entry, style }: { entry: LeaderboardEntry; style?: StyleProp<ViewStyle> }) {
   const mine = entry.you && styles.mine;
   const score = Number(entry.result.score);
   return (
-    <View style={styles.row} accessible accessibilityLabel={`${entry.rank}. ${entry.name}${entry.you ? ', you' : ''}, ${score}`}>
+    <View style={[styles.row, style]} accessible accessibilityLabel={`${entry.rank}. ${entry.name}${entry.you ? ', you' : ''}, ${score}`}>
       <Text style={[LOUD, EVEN, styles.rank, mine]}>{entry.rank}</Text>
       <Text style={[styles.name, mine]} numberOfLines={1}>
         {entry.name}

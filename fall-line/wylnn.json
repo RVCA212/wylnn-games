@@ -1,0 +1,23 @@
+{
+  "id": "fall-line",
+  "name": "Fall Line",
+  "version": "3.5.1",
+  "runtime": 1,
+  "entry": "./src/index.tsx",
+  "orientation": "portrait",
+  "icon": "./assets/icon.png",
+  "cover": "./assets/cover.jpg",
+  "tagline": "One mountain. Three ways down.",
+  "description": "One wild slope over the clouds, three ways down it, and one clock. Straight on goes the shortest way of all: right between the trees at 90 miles an hour, and over two crooked kickers with more trees right behind them. On the left wait two huge ramps with fast bends between them. On the right the snow ends at the edge of a cliff, three times, each one higher than the last. Slide your left thumb to carve, let go to tuck, and tap at the lip to fly. Tap again when the ring closes: a perfect landing gives you speed, a missed one costs it. Your best ride comes along as a ghost, and after the finish you see your line on the whole mountain, with the place that decided it. Watch the replay, win bronze, silver, gold and crystal, and climb the list of all players.",
+  "category": "sports",
+  "ageRating": "9+",
+  "backgroundColor": "#C9B8D8",
+  "online": ["leaderboards"],
+  "leaderboards": {
+    "result": {
+      "millis": { "type": "integer", "min": 30000, "max": 600000 },
+      "slope": { "type": "choice", "values": ["cloudbreak", "evergreen", "evergreen-2", "evergreen-3", "evergreen-4"] }
+    },
+    "boards": { "fastest": { "groupBy": ["slope"], "rank": [{ "millis": "lowest" }] } }
+  }
+}

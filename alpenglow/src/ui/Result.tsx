@@ -1,22 +1,24 @@
 /** The end of a run: the points, what was reached, and what comes next. The rider at the finish is behind it. */
 import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
-import type { Insets } from '@wylnn/sdk';
+import type { Insets, LeaderboardEntry } from '@wylnn/sdk';
 import type { Result as Outcome } from '../sim/profile';
 import type { Tally } from '../sim/session';
 import type { RunPlan } from '../world/runs';
-import { BigButton, Diamond, Fact, Icon, RoundButton, Slant, type IconName } from './parts';
+import { BigButton, Diamond, Fact, Heading, Icon, RoundButton, Slant, type IconName } from './parts';
+import { Row } from './Ranks';
 import { RunSign } from './Title';
 import { COLORS, EVEN, LOUD, points } from './theme';
 
 export interface ResultProps {
   insets: Insets;
   width: number;
+  height: number;
   run: RunPlan;
   outcome: Outcome;
   tally: Tally;
-  /** The place on the list of all players, once it is known. */
-  place: number | null;
+  /** The player on the list of all players, between the riders before and after, once it is known. */
+  riders: LeaderboardEntry[];
   /** The next run is open. */
   hasNext: boolean;
   onAgain: () => void;
@@ -80,7 +82,25 @@ function Goal({ goal, wait, onStar }: { goal: Outcome['goals'][number]; wait: nu
   );
 }
 
-export function Result({ insets, width, run, outcome, tally, place, hasNext, onAgain, onNext, onRuns, onStar, onCover }: ResultProps) {
+/** It comes later than the panel and stands on top of it, so nothing that is read already moves. */
+function Riders({ riders, short }: { riders: LeaderboardEntry[]; short: boolean }) {
+  const [come] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const show = Animated.timing(come, { toValue: 1, duration: 300, useNativeDriver: true });
+    show.start();
+    return () => show.stop();
+  }, [come]);
+  return (
+    <Animated.View style={[styles.card, styles.riders, short && styles.ridersShort, { opacity: come }]} testID="riders">
+      {short ? null : <Heading>Best riders</Heading>}
+      {riders.map((entry) => (
+        <Row key={entry.rank} entry={entry} style={[styles.rider, short && styles.riderShort]} />
+      ))}
+    </Animated.View>
+  );
+}
+
+export function Result({ insets, width, height, run, outcome, tally, riders, hasNext, onAgain, onNext, onRuns, onStar, onCover }: ResultProps) {
   const [come] = useState(() => new Animated.Value(0));
   useEffect(() => {
     const show = Animated.timing(come, { toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: true });
@@ -89,9 +109,14 @@ export function Result({ insets, width, run, outcome, tally, place, hasNext, onA
   }, [come]);
   const score = useCount(outcome.score);
   const narrow = width < 350;
+  const tall = height - insets.top - insets.bottom;
+  const short = tall < 700;
+  // Wylnn's pause button stays free. What the ride opened takes the room of the facts on a short phone, and of the best trick on the shortest.
+  const room = outcome.opened.length > 0 ? tall : Infinity;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Animated.View onLayout={(event) => onCover(event.nativeEvent.layout.height)} style={[styles.foot, { paddingBottom: Math.max(insets.bottom, 12) + 8, paddingLeft: insets.left + 14, paddingRight: insets.right + 14, opacity: come, transform: [{ translateY: come.interpolate({ inputRange: [0, 1], outputRange: [90, 0] }) }] }]} testID="result">
+        {riders.length > 0 ? <Riders riders={riders} short={short} /> : null}
         <View style={styles.card}>
           <View style={styles.head}>
             <View style={styles.headText}>
@@ -113,10 +138,9 @@ export function Result({ insets, width, run, outcome, tally, place, hasNext, onA
               ) : (
                 <Text style={[styles.small, EVEN]}>{`Best ${points(outcome.before)}`}</Text>
               )}
-              {place ? <Text style={[styles.small, EVEN]}>{`No. ${points(place)} overall`}</Text> : null}
             </View>
           </View>
-          {tally.best ? (
+          {tally.best && room >= 600 ? (
             <View style={styles.trick} accessible accessibilityLabel={`Best trick: ${tally.best.name}, ${points(tally.bestPoints)} points`} testID="best-trick">
               <View style={styles.trickText}>
                 <Text style={styles.small}>Best trick</Text>
@@ -127,11 +151,13 @@ export function Result({ insets, width, run, outcome, tally, place, hasNext, onA
               <Text style={[LOUD, EVEN, styles.trickPoints]}>{`+${points(tally.bestPoints)}`}</Text>
             </View>
           ) : null}
-          <View style={styles.facts}>
-            <Fact name="Gates" value={`${tally.gates}/${tally.gatesInAll}`} />
-            <Fact name="Longest air" value={`${tally.air.toFixed(1)} s`} />
-            <Fact name="Top speed" value={`${Math.round(tally.fastest * 3.6)} km/h`} />
-          </View>
+          {room >= 700 ? (
+            <View style={styles.facts}>
+              <Fact name="Gates" value={`${tally.gates}/${tally.gatesInAll}`} />
+              <Fact name="Longest air" value={`${tally.air.toFixed(1)} s`} />
+              <Fact name="Top speed" value={`${Math.round(tally.fastest * 3.6)} km/h`} />
+            </View>
+          ) : null}
           <View style={styles.goals}>
             {outcome.goals.map((goal, i) => (
               <Goal key={goal.text} goal={goal} wait={COUNT_TIME + outcome.goals.slice(0, i).filter(({ fresh }) => fresh).length * 330} onStar={onStar} />
@@ -164,6 +190,10 @@ export function Result({ insets, width, run, outcome, tally, place, hasNext, onA
 const styles = StyleSheet.create({
   foot: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: 12, alignSelf: 'center', width: '100%', maxWidth: 520, marginHorizontal: 'auto' },
   card: { borderRadius: 20, padding: 16, gap: 12, backgroundColor: COLORS.panel },
+  riders: { paddingVertical: 10, gap: 0 },
+  ridersShort: { paddingVertical: 6 },
+  rider: { minHeight: 28, borderBottomWidth: 0 },
+  riderShort: { minHeight: 24 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   headText: { flexShrink: 1 },
   headSide: { alignItems: 'flex-end', gap: 6 },
