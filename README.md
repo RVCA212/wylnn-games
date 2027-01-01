@@ -11,6 +11,7 @@ version. There is no shared workspace.
 | `dawnhold` | A real-time strategy game (Skia) |
 | `driftwood-dunes` | Eighteen holes of golf by the sea, in 3D (three.js) |
 | `fall-line` | Downhill ski racing against the clock and your own ghost, in 3D (three.js) |
+| `gorilla-vs-100-men` | One silverback against a hundred men in a jungle clearing, in 3D (three.js) |
 
 ```sh
 cd alpenglow

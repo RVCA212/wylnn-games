@@ -1,0 +1,23 @@
+{
+  "id": "gorilla-vs-100-men",
+  "name": "100 Men vs Gorilla",
+  "version": "1.0.0",
+  "runtime": 1,
+  "entry": "./src/index.tsx",
+  "orientation": "landscape",
+  "icon": "./assets/icon.png",
+  "cover": "./assets/cover.jpg",
+  "tagline": "One silverback. A hundred men. Settle it.",
+  "description": "The whole internet argued about it. Now you find out, and you are the gorilla.\n\nA hundred men stand around you in a clearing in the jungle. Swipe them off their feet, slam the ground when too many come close, charge right through the crowd, and grab a man to throw him at the others. Every man who goes down makes you angrier. When your anger is full, beat your chest and roar: it scares them, heals you and makes you wild.\n\nBut watch your back. They jump on you and hold on, and when seven of them hang on you they pull you down under a heap of bodies. Then tap for your life, and burst out of it.\n\nNo two men fall the same way: they fly, tumble and pile up as they are hit, and they stay where they fall. Nobody bleeds, they are only knocked out.\n\nKnock out all one hundred, do it faster than last time, and climb the list of all players.",
+  "category": "arcade",
+  "ageRating": "13+",
+  "backgroundColor": "#10160D",
+  "online": ["leaderboards"],
+  "leaderboards": {
+    "result": {
+      "men": { "type": "integer", "min": 1, "max": 100, "maxPerSecond": 4 },
+      "millis": { "type": "integer", "min": 20000, "max": 1800000 }
+    },
+    "boards": { "toughest": { "rank": [{ "men": "highest" }, { "millis": "lowest" }] } }
+  }
+}

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>100 Men vs Gorilla</title>
+<meta name="claude:search" content="A 3D fighting game in the browser: the player is a silverback gorilla against one hundred men in a jungle clearing. Swipe, slam the ground, grab and throw men, charge and roar until nobody is left standing. Played with the keyboard or with two thumbs on a phone. A brawler or arcade action game after the 100 men versus one gorilla debate.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#fff3dc;--gold:#f79a35}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#10160d;color:var(--ink);font:600 16px/1.3 "Barlow Condensed","Arial Narrow",sans-serif}
+#jungle{position:fixed;inset:-60px;background:url(cover.jpg) center/cover;filter:blur(26px) brightness(.36)}
+main{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#game{border:0;display:block;background:#10160d}
+main.framed #game{border-radius:10px;box-shadow:0 18px 60px rgba(0,0,0,.55)}
+/* An upright phone: the game lies on its side, and the player turns the phone. */
+main.turned{display:block}
+main.turned #game{position:absolute;left:100%;top:0;transform-origin:0 0;transform:rotate(90deg)}
+#keys{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 18px;padding:12px 16px 0}
+#keys span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+kbd{font:inherit;font-size:14px;min-width:26px;padding:2px 7px;text-align:center;border-radius:5px;background:rgba(255,243,220,.14);border-bottom:2px solid rgba(255,243,220,.3)}
+button{font:inherit;color:#0c0f0a;background:var(--gold);border:0;border-radius:5px;padding:7px 14px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#sorry{max-width:560px;padding:24px;text-align:center;font-size:19px}
+#sorry img{display:block;width:100%;border-radius:10px;margin-bottom:20px}
+#sorry h1{font:400 34px/1.1 Anton,Impact,sans-serif;text-transform:uppercase;margin-bottom:10px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="jungle"></div>
+<main>
+  <iframe id="game" title="100 Men vs Gorilla" allow="fullscreen; autoplay" hidden></iframe>
+  <div id="keys" hidden>
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>Run</span>
+    <span><kbd>J</kbd>Swipe, hold it</span>
+    <span><kbd>K</kbd>Slam</span>
+    <span><kbd>L</kbd>Grab, then throw</span>
+    <span><kbd>Shift</kbd>Charge</span>
+    <span><kbd>R</kbd>Roar</span>
+    <span><kbd>P</kbd>Pause</span>
+    <button id="full" hidden>Full screen</button>
+  </div>
+  <div id="sorry" hidden>
+    <img src="cover.jpg" alt="A roaring gorilla throws off a crowd of men in a jungle clearing">
+    <h1>This browser cannot draw the game</h1>
+    <p>It needs WebGPU: a current Chrome or Edge on a computer or an Android phone, or Safari 26 or newer on an iPhone, iPad or Mac.</p>
+  </div>
+</main>
+<script>
+{
+  const [main, game, keys, full, sorry] = ['main', '#game', '#keys', '#full', '#sorry'].map((name) => document.querySelector(name));
+  const thumbs = matchMedia('(pointer: coarse)').matches;
+  /** The game wants to be wider than high, whatever room there is. */
+  const fit = () => {
+    const [wide, high] = [innerWidth, innerHeight];
+    const turned = thumbs && high > wide;
+    const room = high - (keys.hidden ? 0 : keys.offsetHeight + 12);
+    let [w, h] = turned ? [high, wide] : [wide, room];
+    if (!turned) {
+      h = Math.min(h, w / 1.5);
+      w = Math.min(w, h * 2.3);
+    }
+    game.style.width = `${Math.floor(w)}px`;
+    game.style.height = `${Math.floor(h)}px`;
+    main.className = turned ? 'turned' : w < wide - 4 || h < high - 4 ? 'framed' : '';
+  };
+  /** Some browsers have WebGPU and still no chip for it. */
+  const chip = async () => {
+    try {
+      return Boolean(await navigator.gpu.requestAdapter());
+    } catch {
+      return false;
+    }
+  };
+  const start = () => {
+    keys.hidden = thumbs;
+    full.hidden = !document.fullscreenEnabled;
+    full.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}).then(() => game.contentWindow.focus());
+    addEventListener('resize', fit);
+    // The keys belong to the game, wherever the last click was.
+    addEventListener('keydown', () => game.contentWindow.focus());
+    game.onload = () => game.contentWindow.focus();
+    game.hidden = false;
+    fit();
+    game.src = `game.html${location.search}`;
+  };
+  chip().then((found) => (found ? start() : (sorry.hidden = false)));
+}
+</script>
+</body>
+</html>
