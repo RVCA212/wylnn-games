@@ -1,0 +1,7 @@
+node_modules/
+
+# Packs made by wylnn build and wylnn publish
+.wylnn/
+
+# Left by the Python tools
+__pycache__/
