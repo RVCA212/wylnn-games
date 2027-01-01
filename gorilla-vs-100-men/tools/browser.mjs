@@ -31,7 +31,7 @@ function sizeOf(bytes) {
   return [0, 0];
 }
 
-/** Puts a browser in the place of the phone. `placeOf` says in which folder of the page a file is found. */
+/** Puts a browser in the place of the phone. `placeOf` says where in the page a file is found, and under which name. */
 const phone = (placeOf) => ({
   name: 'phone',
   setup(build) {
@@ -47,7 +47,7 @@ const phone = (placeOf) => ({
       const bytes = await readFile(args.path);
       const type = path.extname(args.path).slice(1);
       const [width, height] = /png|jpe?g/.test(type) ? sizeOf(bytes) : [0, 0];
-      const entry = { httpServerLocation: await placeOf(args.path), name: path.basename(args.path, `.${type}`), type, scales: [1], width, height };
+      const entry = { name: path.basename(args.path, `.${type}`), type, scales: [1], width, height, ...(await placeOf(args.path)) };
       return {
         contents: `const key = Symbol.for('react-native-web.AssetRegistry'); module.exports = (globalThis[key] ??= []).push(${JSON.stringify(entry)});`,
         loader: 'js',
@@ -74,7 +74,7 @@ const PAGE = (entry) => `<!doctype html><meta charset="utf-8"><meta name="viewpo
 
 /** Serves the pages of `entries` (name to file). Every page load bundles the code again when it has changed. */
 export async function serve({ port = 8090, entries = { play: path.join(here, 'browser/play.tsx') }, minify = false } = {}) {
-  const bundle = await context({ ...BUNDLE, entryPoints: entries, outdir: path.join(root, 'node_modules/.cache/browser'), write: false, minify, sourcemap: minify ? false : 'inline', plugins: [phone((file) => `/file${path.dirname(file)}`)], logLevel: 'silent' });
+  const bundle = await context({ ...BUNDLE, entryPoints: entries, outdir: path.join(root, 'node_modules/.cache/browser'), write: false, minify, sourcemap: minify ? false : 'inline', plugins: [phone((file) => ({ httpServerLocation: `/file${path.dirname(file)}` }))], logLevel: 'silent' });
   let last = null;
   const bundled = async () => {
     const made = await bundle.rebuild();
@@ -120,13 +120,15 @@ export async function serve({ port = 8090, entries = { play: path.join(here, 'br
   };
 }
 
-/** Writes the game into a folder, with all its files beside it. */
+/** Writes the game into a folder, with all its files beside it. Models become text, because not every place for web pages hands out a `.glb`. */
 export async function write(folder) {
   const copied = async (file) => {
     const place = path.posix.join('files', path.relative(path.join(root, 'assets'), path.dirname(file)));
+    const model = file.endsWith('.glb');
     await mkdir(path.join(folder, place), { recursive: true });
-    await copyFile(file, path.join(folder, place, path.basename(file)));
-    return place;
+    if (model) await writeFile(path.join(folder, place, `${path.basename(file, '.glb')}.json`), JSON.stringify(await readFile(file, 'base64')));
+    else await copyFile(file, path.join(folder, place, path.basename(file)));
+    return { httpServerLocation: place, ...(model && { type: 'json' }) };
   };
   await mkdir(folder, { recursive: true });
   await build({ ...BUNDLE, entryPoints: [path.join(here, 'browser/site.tsx')], outfile: path.join(folder, 'game.js'), minify: true, legalComments: 'none', plugins: [phone(copied)], logLevel: 'warning' });

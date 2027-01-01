@@ -127,7 +127,12 @@ export function installHost(mount: (component: ComponentType) => void): void {
       return () => all.delete(listener);
     },
     resolveAsset: uriOf,
-    readAsset: async (source: number) => (await fetch(uriOf(source)!)).arrayBuffer(),
+    readAsset: async (source: number) => {
+      const uri = uriOf(source)!;
+      const answer = await fetch(uri);
+      // A model that `npm run browser out/` wrote as text.
+      return uri.endsWith('.json') ? Uint8Array.from(atob(await answer.json()), (letter) => letter.charCodeAt(0)).buffer : answer.arrayBuffer();
+    },
     registerGame: mount,
   };
 }
