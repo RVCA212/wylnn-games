@@ -2,6 +2,7 @@
  * Runs the game in a desktop browser, for work on it without a phone:
  *
  *     npm run browser            then open http://localhost:8090
+ *     npm run browser out/       writes it into a folder instead, as a page that any place for files can show
  *
  * It bundles the game with react-native-web in place of React Native, gives
  * it a stand-in for the Wylnn app (browser/host.ts), and a canvas of the
@@ -9,10 +10,10 @@
  * has nothing of this in it: `wylnn build` starts at src/index.tsx.
  */
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { context } from 'esbuild';
+import { build, context } from 'esbuild';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(here);
@@ -30,7 +31,8 @@ function sizeOf(bytes) {
   return [0, 0];
 }
 
-const phone = {
+/** Puts a browser in the place of the phone. `placeOf` says in which folder of the page a file is found. */
+const phone = (placeOf) => ({
   name: 'phone',
   setup(build) {
     build.onResolve({ filter: /^react-native$/ }, () => ({ path: path.join(root, 'node_modules/react-native-web/dist/index.js') }));
@@ -45,7 +47,7 @@ const phone = {
       const bytes = await readFile(args.path);
       const type = path.extname(args.path).slice(1);
       const [width, height] = /png|jpe?g/.test(type) ? sizeOf(bytes) : [0, 0];
-      const entry = { httpServerLocation: `/file${path.dirname(args.path)}`, name: path.basename(args.path, `.${type}`), type, scales: [1], width, height };
+      const entry = { httpServerLocation: await placeOf(args.path), name: path.basename(args.path, `.${type}`), type, scales: [1], width, height };
       return {
         contents: `const key = Symbol.for('react-native-web.AssetRegistry'); module.exports = (globalThis[key] ??= []).push(${JSON.stringify(entry)});`,
         loader: 'js',
@@ -53,6 +55,16 @@ const phone = {
       };
     });
   },
+});
+/** What both the page for work and the written one are bundled with. */
+const BUNDLE = {
+  bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  target: 'es2022',
+  jsx: 'automatic',
+  conditions: ['wylnn-source'],
+  define: { 'process.env.NODE_ENV': '"production"', __DEV__: 'false', global: 'globalThis' },
 };
 
 const PAGE = (entry) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
@@ -62,24 +74,9 @@ const PAGE = (entry) => `<!doctype html><meta charset="utf-8"><meta name="viewpo
 
 /** Serves the pages of `entries` (name to file). Every page load bundles the code again when it has changed. */
 export async function serve({ port = 8090, entries = { play: path.join(here, 'browser/play.tsx') }, minify = false } = {}) {
-  const bundle = await context({
-    entryPoints: entries,
-    outdir: path.join(root, 'node_modules/.cache/browser'),
-    bundle: true,
-    write: false,
-    format: 'iife',
-    platform: 'browser',
-    target: 'es2022',
-    jsx: 'automatic',
-    minify,
-    sourcemap: minify ? false : 'inline',
-    conditions: ['wylnn-source'],
-    define: { 'process.env.NODE_ENV': '"production"', __DEV__: 'false', global: 'globalThis' },
-    plugins: [phone],
-    logLevel: 'silent',
-  });
+  const bundle = await context({ ...BUNDLE, entryPoints: entries, outdir: path.join(root, 'node_modules/.cache/browser'), write: false, minify, sourcemap: minify ? false : 'inline', plugins: [phone((file) => `/file${path.dirname(file)}`)], logLevel: 'silent' });
   let last = null;
-  const build = async () => {
+  const bundled = async () => {
     const made = await bundle.rebuild();
     last = new Map(made.outputFiles.map((file) => [`/${path.basename(file.path)}`, file.contents]));
     return last;
@@ -95,7 +92,7 @@ export async function serve({ port = 8090, entries = { play: path.join(here, 'br
         return;
       }
       if (where.endsWith('.js')) {
-        const code = (last ?? (await build())).get(where);
+        const code = (last ?? (await bundled())).get(where);
         answer.writeHead(code ? 200 : 404, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' }).end(code ?? '');
         return;
       }
@@ -104,7 +101,7 @@ export async function serve({ port = 8090, entries = { play: path.join(here, 'br
         answer.writeHead(404).end();
         return;
       }
-      await build();
+      await bundled();
       answer.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(PAGE(entry));
     } catch (error) {
       console.error(error.message);
@@ -114,7 +111,7 @@ export async function serve({ port = 8090, entries = { play: path.join(here, 'br
   await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
   return {
     url: `http://localhost:${server.address().port}`,
-    build,
+    build: bundled,
     async close() {
       server.close();
       server.closeAllConnections();
@@ -123,7 +120,24 @@ export async function serve({ port = 8090, entries = { play: path.join(here, 'br
   };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** Writes the game into a folder, with all its files beside it. */
+export async function write(folder) {
+  const copied = async (file) => {
+    const place = path.posix.join('files', path.relative(path.join(root, 'assets'), path.dirname(file)));
+    await mkdir(path.join(folder, place), { recursive: true });
+    await copyFile(file, path.join(folder, place, path.basename(file)));
+    return place;
+  };
+  await mkdir(folder, { recursive: true });
+  await build({ ...BUNDLE, entryPoints: [path.join(here, 'browser/site.tsx')], outfile: path.join(folder, 'game.js'), minify: true, legalComments: 'none', plugins: [phone(copied)], logLevel: 'warning' });
+  for (const name of ['index.html', 'game.html']) await writeFile(path.join(folder, name), await readFile(path.join(here, 'browser/page', name)));
+  await copyFile(path.join(root, 'assets/cover.jpg'), path.join(folder, 'cover.jpg'));
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2]) {
+  await write(path.resolve(process.argv[2]));
+  console.log(`The game is in ${path.resolve(process.argv[2])}`);
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { url } = await serve({ port: Number(process.env.PORT ?? 8090) });
   console.log(`The game runs at ${url}`);
   console.log('Keys: WASD or arrows run, J or space swipes, K slams, L grabs and throws, Shift charges, R roars, P pauses. The mouse works like a finger, and its right button turns the picture.');

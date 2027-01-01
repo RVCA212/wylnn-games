@@ -21,36 +21,78 @@ let paused = false;
 const [left = 0, top = 0, right = 0, bottom = 0] = (query.get('insets') ?? '').split(',').map(Number).map((value) => value || 0);
 export const insets = { left, top, right, bottom };
 
+/** What is saved. A page inside another page may have to do without, and then it is only kept until it closes. */
+export const kept: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { names(): string[] } = (() => {
+  try {
+    const { localStorage: own } = globalThis;
+    own.getItem('');
+    return { getItem: (name) => own.getItem(name), setItem: (name, value) => own.setItem(name, value), removeItem: (name) => own.removeItem(name), names: () => Object.keys(own) };
+  } catch {
+    const own = new Map<string, string>();
+    return { getItem: (name) => own.get(name) ?? null, setItem: (name, value) => void own.set(name, value), removeItem: (name) => void own.delete(name), names: () => [...own.keys()] };
+  }
+})();
+
 const key = (name: string): string => `gorilla:${name}`;
-const sounds = new Map<string, HTMLAudioElement>();
 const mute = query.has('mute');
-const board: Entry[] = JSON.parse(localStorage.getItem('board') ?? '[]');
+
+// ---- Sound. Web Audio and not `Audio`, which starts late, and whose loudness an iPhone does not let a page choose.
+
+let air: AudioContext | null = null;
+const files = new Map<string, Promise<AudioBuffer>>();
+const sounds = new Map<string, { source: AudioBufferSourceNode | null; over: boolean }>();
+const soundOf = (uri: string): Promise<AudioBuffer> => {
+  const found = files.get(uri) ?? fetch(uri).then((answer) => answer.arrayBuffer()).then((bytes) => air!.decodeAudioData(bytes));
+  files.set(uri, found);
+  return found;
+};
+/** A page may only make a noise after a click or a key. What goes on round and round waits for that. */
+const awake = (): void => {
+  if (air && air.state !== 'running' && !paused) void air.resume();
+};
+for (const event of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(event, awake, true);
+async function play(id: string, uri: string, volume: number, loop: boolean): Promise<void> {
+  air ??= new AudioContext();
+  const sound: { source: AudioBufferSourceNode | null; over: boolean } = { source: null, over: false };
+  sounds.set(id, sound);
+  const buffer = await soundOf(uri);
+  // Too late: it was stopped, or nobody can hear it yet.
+  if (sound.over || (!loop && air.state !== 'running')) return void sounds.delete(id);
+  const source = air.createBufferSource();
+  const gain = air.createGain();
+  source.buffer = buffer;
+  source.loop = loop;
+  gain.gain.value = volume;
+  source.connect(gain).connect(air.destination);
+  source.onended = () => sounds.delete(id);
+  sound.source = source;
+  source.start();
+}
+function stop(id: string): void {
+  const sound = sounds.get(id);
+  if (!sound) return;
+  sound.over = true;
+  sound.source?.stop();
+  sounds.delete(id);
+}
+
+// ---- The list of all players, with only one player
+
+const board: Entry[] = JSON.parse(kept.getItem('board') ?? '[]');
 const better = (a: Entry, b: Entry): number => b.result.men! - a.result.men! || a.result.millis! - b.result.millis!;
 const placed = () => board.sort(better).map((entry, index) => ({ rank: index + 1, name: entry.name, you: entry.name === 'You', result: entry.result, total: null }));
 
 const calls: Record<string, (...all: never[]) => unknown> = {
-  'storage.get': (name: string) => JSON.parse(localStorage.getItem(key(name)) ?? 'null'),
-  'storage.set': (name: string, value: unknown) => localStorage.setItem(key(name), JSON.stringify(value)),
-  'storage.remove': (name: string) => localStorage.removeItem(key(name)),
-  'storage.keys': () => Object.keys(localStorage).filter((name) => name.startsWith('gorilla:')).map((name) => name.slice(8)),
-  'storage.clear': () => localStorage.clear(),
+  'storage.get': (name: string) => JSON.parse(kept.getItem(key(name)) ?? 'null'),
+  'storage.set': (name: string, value: unknown) => kept.setItem(key(name), JSON.stringify(value)),
+  'storage.remove': (name: string) => kept.removeItem(key(name)),
+  'storage.keys': () => kept.names().filter((name) => name.startsWith('gorilla:')).map((name) => name.slice(8)),
+  'storage.clear': () => kept.names().forEach((name) => kept.removeItem(name)),
   'audio.play': ({ id, uri, volume, loop }: { id: string; uri: string; volume: number; loop: boolean }) => {
-    if (mute) return;
-    const sound = new Audio(uri);
-    sound.volume = volume;
-    sound.loop = loop;
-    sounds.set(id, sound);
-    sound.onended = () => sounds.delete(id);
-    void sound.play().catch(() => sounds.delete(id));
+    if (!mute) void play(id, uri, volume, loop).catch(() => sounds.delete(id));
   },
-  'audio.stop': (id: string) => {
-    sounds.get(id)?.pause();
-    sounds.delete(id);
-  },
-  'audio.stopAll': () => {
-    for (const sound of sounds.values()) sound.pause();
-    sounds.clear();
-  },
+  'audio.stop': stop,
+  'audio.stopAll': () => [...sounds.keys()].forEach(stop),
   'leaderboards.player': () => ({ name: 'You' }),
   'leaderboards.join': () => ({ name: 'You' }),
   'leaderboards.start': () => `run-${Date.now()}`,
@@ -59,7 +101,9 @@ const calls: Record<string, (...all: never[]) => unknown> = {
     const next = { name: 'You', result };
     if (!mine) board.push(next);
     else if (better(next, mine) < 0) mine.result = result;
-    localStorage.setItem('board', JSON.stringify(board));
+    kept.setItem('board', JSON.stringify(board));
+    // Alone one is always the first, so a page of its own does not say so.
+    if (globalThis.document.documentElement.dataset.alone) return { boards: {} };
     const all = placed();
     const at = all.findIndex((entry) => entry.you);
     return { boards: { toughest: { rank: at + 1, around: all.slice(Math.max(0, at - 1), at + 2) } } };
@@ -92,6 +136,6 @@ export function setPaused(value: boolean): void {
   if (paused === value) return;
   paused = value;
   for (const listener of listeners.get(value ? 'pause' : 'resume') ?? []) listener();
-  for (const sound of sounds.values()) value ? sound.pause() : void sound.play().catch(() => {});
+  void (value ? air?.suspend() : air?.resume())?.catch(() => {});
 }
 export const isPaused = (): boolean => paused;

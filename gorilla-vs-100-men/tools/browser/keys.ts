@@ -1,12 +1,12 @@
 /** Keys in place of thumbs: they put fingers on the game's own stick and buttons, so that nothing in the game knows about keys. */
 import { createPads, placePads, type ButtonName } from '../../src/ui/pads';
-import { insets } from './host';
+import { insets, kept } from './host';
 
 const WAYS: Record<string, readonly [number, number]> = { w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0], ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowRight: [1, 0] };
 const KEYS: Record<string, ButtonName> = { j: 'swipe', ' ': 'swipe', k: 'slam', l: 'grab', ';': 'charge', Shift: 'charge', r: 'roar' };
 
 /** The stick is at the right, by the settings of the game. */
-const swapped = (): boolean => (JSON.parse(localStorage.getItem('gorilla:profile') ?? '{}') as { swapped?: boolean }).swapped === true;
+const swapped = (): boolean => (JSON.parse(kept.getItem('gorilla:profile') ?? '{}') as { swapped?: boolean }).swapped === true;
 
 export function installKeys(): void {
   const down = new Set<string>();

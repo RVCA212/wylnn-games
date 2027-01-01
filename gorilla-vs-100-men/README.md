@@ -53,6 +53,7 @@ with two thumbs. Built with three.js on WebGPU.
 
 ```sh
 npm run browser                # the whole game at http://localhost:8090, with keys in place of thumbs
+npm run browser out/           # the same as plain files in a folder, for any place that shows web pages (needs WebGPU)
 node tools/drive.mjs out/ 'start; hold w; run 2000; press k; run 400; shot slam'   # plays it with a script and takes pictures
 node tools/shot.mjs gorilla out.png turn=30,far=4,roar=1                           # the gorilla in a studio, also men and fight
 node tools/balance.mjs '{}' '{"punch":0.02}'                                       # how the bots do, with these rules and with others

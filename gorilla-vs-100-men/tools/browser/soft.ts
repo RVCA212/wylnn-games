@@ -13,7 +13,15 @@ export interface SoftContext {
   show(): Promise<void>;
 }
 
-export const SOFT = new URLSearchParams(location.search).has('soft');
+const query = new URLSearchParams(location.search);
+export const SOFT = query.has('soft');
+/** Who lets time go on step by step (clock.ts) also asks for the pictures. Otherwise each one is shown, and the next one waits for that. */
+const ASKS = query.has('step');
+let shown: Promise<void> = Promise.resolve();
+if (SOFT && !ASKS) {
+  const ask = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (callback) => ask(() => void shown.then(() => callback(performance.now())));
+}
 /** The context that was opened last. */
 export let softly: SoftContext | null = null;
 
@@ -39,7 +47,9 @@ export function createSoftContext(canvas: HTMLCanvasElement): SoftContext {
       }
       return texture;
     },
-    present() {},
+    present() {
+      if (!ASKS) shown = softly!.show().catch(() => {});
+    },
     async show() {
       if (!texture || !options) return;
       const { width, height } = texture;
